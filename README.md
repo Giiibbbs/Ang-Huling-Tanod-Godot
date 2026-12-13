@@ -1,0 +1,51 @@
+# Ang Huling Tanod (Godot remake)
+
+*"May natitira pa tayo."*
+
+A remake of [Ang Huling Tanod](https://github.com/Giiibbbs/Ang-Huling-Tanod), my 2D Java tower-defense game, rebuilt in
+**Godot 4.8** with a cozy, stylized HD look: soft lighting with global illumination, mist that catches the lighthouse
+beam, swaying grass and trees, fireflies, and a starry night sky.
+
+## Status
+
+**v0.3: the new island.** The land is traced from the island design picture: a rocky mountain in the north,
+cliffs around most of the coast, four beaches where boats land, a pond, and three islets. The heights live in
+`data/island_height.png` (red + green = height, blue = beach). No new buildings yet.
+
+**v0.2: cozy HD.** (v0.1 was a pixel-3D look; it was replaced.)
+
+**v0.1: the island at night.** Isla Dulo (coves, the stone cove, cliffs, reefs, hills, the islet), the lighthouse
+with a beam that follows the mouse, the tanod with his lantern, parols, Lapu-Lapu's stone figure, and Kordan boats that
+try to land on the beaches.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| WASD / arrows | Walk |
+| Q / E | Turn the camera |
+| Mouse wheel | Zoom |
+| Mouse | Aim the lighthouse beam |
+| Left click | Shoot a lit boat (it shows a ring) |
+| T | Day / night |
+| G | Graphics quality: high / low (for slower PCs) |
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `scripts/main.gd` | Builds the world and runs the game loop |
+| `data/island_height.png` | The island's heights, traced from the design picture |
+| `scripts/height_field.gd` | Loads the heights and answers "how high is the ground here?" |
+| `scripts/island_shape.gd` | Noise helpers (and the old v0.1 island formula) |
+| `scripts/terrain_builder.gd` | Ground and sea meshes, colours by height and slope |
+| `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
+| `scripts/lighthouse.gd`, `tanod.gd`, `boat.gd`, `camera_rig.gd` | The main pieces |
+| `shaders/sky.gdshader` | Night sky with stars and moon, day sky |
+| `shaders/foliage.gdshader`, `grass.gdshader` | Trees and grass swaying in the wind |
+| `shaders/water.gdshader`, `light_beam.gdshader` | Sea, and the beam on low graphics |
+| `shaders/pixel_post.gdshader` | The old pixel look (not used any more) |
+
+## Credits
+
+Built by Gabriel Gabiliño with AI assistance (Claude). No third-party assets yet; everything is made from code.
