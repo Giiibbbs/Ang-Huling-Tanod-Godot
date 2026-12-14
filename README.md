@@ -8,6 +8,9 @@ beam, swaying grass and trees, fireflies, and a starry night sky.
 
 ## Status
 
+**v0.4: real trees and plants.** Palms, trees, bushes, ferns, flowers, rocks and sea stacks from free model packs
+(see Credits), placed by height and slope and swaying in the wind.
+
 **v0.3: the new island.** The land is traced from the island design picture: a rocky mountain in the north,
 cliffs around most of the coast, four beaches where boats land, a pond, and three islets. The heights live in
 `data/island_height.png` (red + green = height, blue = beach). No new buildings yet.
@@ -40,12 +43,17 @@ try to land on the beaches.
 | `scripts/island_shape.gd` | Noise helpers (and the old v0.1 island formula) |
 | `scripts/terrain_builder.gd` | Ground and sea meshes, colours by height and slope |
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
+| `scripts/vegetation.gd` | Places the trees, palms, plants and rocks from `assets/` |
 | `scripts/lighthouse.gd`, `tanod.gd`, `boat.gd`, `camera_rig.gd` | The main pieces |
 | `shaders/sky.gdshader` | Night sky with stars and moon, day sky |
-| `shaders/foliage.gdshader`, `grass.gdshader` | Trees and grass swaying in the wind |
+| `shaders/foliage.gdshader`, `foliage_textured.gdshader`, `grass.gdshader` | Leaves and grass swaying in the wind |
 | `shaders/water.gdshader`, `light_beam.gdshader` | Sea, and the beam on low graphics |
 | `shaders/pixel_post.gdshader` | The old pixel look (not used any more) |
 
 ## Credits
 
-Built by Gabriel Gabiliño with AI assistance (Claude). No third-party assets yet; everything is made from code.
+Built by Gabriel Gabiliño with AI assistance (Claude).
+
+- **Stylized Nature MegaKit** (free version) by [Quaternius](https://quaternius.com), CC0: trees, bushes, ferns, flowers, rocks, pebbles. Textures resized to 1024 px.
+- **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees and sea stacks.
+- Everything else (island, water, sky, lighthouse, tanod, boats) is made in code.

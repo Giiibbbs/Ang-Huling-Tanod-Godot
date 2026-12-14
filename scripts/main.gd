@@ -1,5 +1,5 @@
 extends Node3D
-## Ang Huling Tanod, Godot remake, v0.3: the new big island (traced from the island design picture), in cozy HD.
+## Ang Huling Tanod, Godot remake, v0.4: the new island with real trees, palms, bushes, flowers and rocks.
 ## Everything is built from code here so it is easy to read top to bottom.
 ## Controls: WASD / arrows walk, Q / E turn the camera, mouse wheel zooms,
 ## move the mouse to aim the lighthouse, click a lit boat to shoot it, T switches day and night,
@@ -155,44 +155,14 @@ func _build_props() -> void:
 	_build_hut(post)
 	_build_lapu_lapu(lapu_spot)
 	var keep_clear := [lighthouse.position, post, lapu_spot]
-	var placed: Array[Vector3] = []
-
-	# trees: palms low down, round trees on the hills
-	var tries := 0
-	while placed.size() < 150 and tries < 20000:
-		tries += 1
-		var x := rng.randf_range(-50, 50)
-		var z := rng.randf_range(-40, 38)
-		var h := hf.at(x, z)
-		if h < 0.45 or h > 7.0 or hf.slope(x, z) > 0.5 or hf.beach_at(x, z) > 0.5:
-			continue
-		if _too_close(Vector3(x, h, z), placed, 1.9) or _too_close(Vector3(x, h, z), keep_clear, 2.3):
-			continue
-		placed.append(Vector3(x, h, z))
-		if h > 1.6 or (h >= 1.1 and placed.size() % 3 == 0):
-			_round_tree(Vector3(x, h, z))
-		else:
-			_palm(Vector3(x, h, z))
-
-	# rocks on cliffs and reefs
-	var rocks := 0
-	tries = 0
-	while rocks < 80 and tries < 20000:
-		tries += 1
-		var x := rng.randf_range(-52, 52)
-		var z := rng.randf_range(-42, 40)
-		var h := hf.at(x, z)
-		var on_cliff := hf.slope(x, z) > 0.9 and h > 0.2
-		var on_reef := h < 0.05 and h > -0.06
-		if not (on_cliff or on_reef) or _too_close(Vector3(x, h, z), placed, 1.2):
-			continue
-		placed.append(Vector3(x, h, z))
-		var r := MeshKit.rock(self, rng.randf_range(0.25, 0.55), MeshKit.mat("#8a8680"), Vector3(x, h + 0.05, z))
-		r.rotation = Vector3(rng.randf() * 3.0, rng.randf() * 3.0, 0)
-		rocks += 1
+	# trees, palms, bushes, flowers and rocks from the model packs in assets/
+	var vegetation := Vegetation.new()
+	vegetation.name = "Vegetation"
+	add_child(vegetation)
+	vegetation.populate(hf, rng, keep_clear)
 
 	# grass, kept off paths around the buildings
-	_grass = TerrainBuilder.build_grass(hf, rng, 60000, keep_clear)
+	_grass = TerrainBuilder.build_grass(hf, rng, 45000, keep_clear)
 	add_child(_grass)
 	_build_fireflies()
 
@@ -205,44 +175,6 @@ func _too_close(p: Vector3, others: Array, d: float) -> bool:
 		if Vector2(p.x - o.x, p.z - o.z).length() < d:
 			return true
 	return false
-
-func _palm(at: Vector3) -> void:
-	var g := Node3D.new()
-	g.position = at
-	add_child(g)
-	var lean := (IslandShape._hash(at.x, at.z) - 0.5) * 0.6
-	var top := Vector3.ZERO
-	var bark := MeshKit.mat("#7a5638")
-	for i in 5:
-		top += Vector3(lean * 0.1, 0.46, 0)
-		var seg := MeshKit.cylinder(g, 0.085, 0.11, 0.5, 8, bark, top - Vector3(0, 0.2, 0))
-		seg.rotation.z = -lean * 0.35
-	MeshKit.lump(g, 0.16, MeshKit.mat("#5a4a2a"), top + Vector3(0, -0.05, 0), 8)   # coconuts
-	for k in 8:
-		var a := k / 8.0 * TAU + rng.randf() * 0.3
-		var frond := Node3D.new()
-		frond.position = top + Vector3(0, 0.05, 0)
-		frond.rotation = Vector3(0, -a, 0)
-		g.add_child(frond)
-		# each frond: three pieces that droop more toward the tip
-		var colr := "#4f9a3c" if k % 2 else "#3d8431"
-		var reach := 0.0
-		for p in 3:
-			var piece := MeshKit.box(frond, Vector3(0.5, 0.03, 0.26 - p * 0.06), MeshKit.leaves(colr, 0.05), Vector3(reach + 0.25, -0.08 * p * p, 0))
-			piece.rotation.z = -0.25 - p * 0.35
-			reach += 0.42
-	g.rotation.y = rng.randf() * TAU
-
-func _round_tree(at: Vector3) -> void:
-	MeshKit.cylinder(self, 0.1, 0.16, 0.9, 8, MeshKit.mat("#6b4a2e"), at + Vector3(0, 0.45, 0))
-	var greens := ["#3f8a34", "#357a2d", "#4b9a3a"]
-	var leaf := MeshKit.leaves(greens[rng.randi() % 3], 0.035)
-	var size := 0.7 + rng.randf() * 0.35
-	# a soft cloud of three or four overlapping balls
-	MeshKit.lump(self, size, leaf, at + Vector3(0, 1.25, 0))
-	for k in 3:
-		var a := rng.randf() * TAU
-		MeshKit.lump(self, size * rng.randf_range(0.55, 0.75), leaf, at + Vector3(cos(a) * size * 0.6, 1.0 + rng.randf() * 0.6, sin(a) * size * 0.6))
 
 func _build_hut(at: Vector3) -> void:
 	var hut := Node3D.new()
