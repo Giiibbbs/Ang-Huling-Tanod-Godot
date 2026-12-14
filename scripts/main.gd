@@ -390,7 +390,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	night = move_toward(night, night_goal, delta * 1.5)
+	night = move_toward(night, night_goal, delta * 0.3)   # about 3 seconds through sunset or sunrise
+	RenderingServer.global_shader_parameter_set("player_pos", tanod.global_position)
 
 	# walk relative to the camera
 	var input := Input.get_vector("move_left", "move_right", "move_down", "move_up")
@@ -409,7 +410,10 @@ func _process(delta: float) -> void:
 		_spawn_timer = rng.randf_range(3.5, 7.0)
 		if boats.size() < MAX_BOATS:
 			_spawn_boat()
-	for b in boats:
+	for b in boats.duplicate():
+		if not is_instance_valid(b):      # a ship that was removed without telling us: forget it
+			boats.erase(b)
+			continue
 		b.is_lit = _is_lit(b.position)
 
 	# lamps flicker
@@ -446,14 +450,24 @@ func _shoot(at) -> void:
 	var best: Boat = null
 	var best_d := 2.4
 	for b in boats:
-		if b.sinking or not b.is_lit:
+		if b.sinking or b.targeted or not b.is_lit:
 			continue
 		var d := Vector2(b.position.x - at.x, b.position.z - at.z).length()
 		if d < best_d and Vector2(b.position.x - tanod.position.x, b.position.z - tanod.position.z).length() < SHOOT_RANGE:
 			best = b
 			best_d = d
 	if best:
-		best.hit()
+		_fire_at(best)
+
+## The tanod turns, fires his crossbow, and the bolt flies to the ship. The ship blows up when it lands.
+func _fire_at(target: Boat) -> void:
+	target.targeted = true
+	tanod.shoot_at(target.global_position)
+	var from := tanod.global_position + Vector3(0, 1.0, 0)
+	var to := target.global_position + Vector3(0, 0.8, 0)
+	Fx.bolt(self, from, to, func() -> void:
+		if is_instance_valid(target) and not target.sinking:
+			target.hit())
 
 func _spawn_boat() -> void:
 	var beach: Vector2 = BEACHES[rng.randi() % BEACHES.size()]
@@ -481,6 +495,9 @@ func _on_boat_sunk(b: Boat) -> void:
 	sunk_count += 1
 	boats.erase(b)
 	_burst(b.position)
+	Fx.explosion(self, b.position)
+	var d := Vector2(b.position.x - tanod.position.x, b.position.z - tanod.position.z).length()
+	rig.shake(clampf(1.4 - d / 25.0, 0.3, 1.2))
 
 func _burst(at: Vector3) -> void:
 	for i in 26:
@@ -500,14 +517,20 @@ func _update_bits(delta: float) -> void:
 
 func _apply_day_night() -> void:
 	var day := 1.0 - night
+	var dusk := 1.0 - absf(night * 2.0 - 1.0)          # 1 at the middle of a sunset or sunrise
 	_sky_mat.set_shader_parameter("night", night)
+	_sky_mat.set_shader_parameter("dusk", dusk)
 	_env.ambient_light_energy = lerpf(0.45, 0.6, day)
-	_env.fog_light_color = Color("#16224a").lerp(Color("#b8d0e6"), day)
+	_env.fog_light_color = Color("#16224a").lerp(Color("#b8d0e6"), day).lerp(Color("#d9825a"), dusk * 0.7)
 	_env.volumetric_fog_density = 0.012 * night
-	_env.fog_density = lerpf(0.004, 0.0006, day)
+	_env.fog_density = lerpf(0.004, 0.0006, day) + dusk * 0.0012
 	_env.tonemap_exposure = lerpf(1.1, 0.85, day)
-	_moon.light_energy = 0.35 * night
-	_sun.light_energy = 1.6 * day
+	# the sun sinks toward the horizon and turns orange; the moon rises as it goes
+	_sun.rotation.x = deg_to_rad(lerpf(-50.0, -4.0, clampf(night * 1.6, 0.0, 1.0)))
+	_sun.light_color = Color("#fff2d6").lerp(Color("#ff8a4a"), clampf(dusk * 1.3, 0.0, 1.0))
+	_sun.light_energy = 1.6 * clampf(day * 1.4, 0.0, 1.0)
+	_moon.rotation.x = deg_to_rad(lerpf(-55.0, -8.0, clampf(day * 1.6, 0.0, 1.0)))
+	_moon.light_energy = 0.35 * clampf(night * 1.4, 0.0, 1.0)
 	_moon.visible = night > 0.01
 	_sun.visible = day > 0.01
 	lighthouse.night = night
@@ -523,6 +546,7 @@ func set_quality(high: bool) -> void:
 	_env.ssr_enabled = high
 	lighthouse.draw_cone = not high
 	_env.ssao_enabled = high
+	rig.tilt_shift = high
 	get_viewport().msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
 	# on low graphics, draw a third of the grass
 	_grass.multimesh.visible_instance_count = -1 if high else _grass.multimesh.instance_count / 3

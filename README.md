@@ -8,6 +8,10 @@ beam, swaying grass and trees, fireflies, and a starry night sky.
 
 ## Status
 
+**v0.7: effects pass.** Tilt-shift blur (the island looks like a tiny model), sunsets and sunrises when switching
+day and night, grass that bends around the tanod, a crossbow bolt and firing motion, explosions (fireball, sparks,
+smoke, splash, flash, camera shake), sinking bubbles, and white wakes behind the ships.
+
 **v0.6: a real tanod.** The tanod is now the Ranger from KayKit Adventurers, with idle and running animations, a
 crossbow in his right hand and a glowing lantern in his left.
 
@@ -50,6 +54,7 @@ try to land on the beaches.
 | `scripts/island_shape.gd` | Noise helpers (and the old v0.1 island formula) |
 | `scripts/terrain_builder.gd` | Ground and sea meshes, colours by height and slope |
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
+| `scripts/fx.gd` | Explosions, splashes, the crossbow bolt and ship wakes |
 | `scripts/vegetation.gd` | Places the trees, palms, plants and rocks from `assets/` |
 | `scripts/lighthouse.gd`, `tanod.gd`, `boat.gd`, `camera_rig.gd` | The main pieces |
 | `shaders/sky.gdshader` | Night sky with stars and moon, day sky |

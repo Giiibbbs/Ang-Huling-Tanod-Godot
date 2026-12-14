@@ -38,6 +38,13 @@ joypads/ignore_joypad_on_unfocused_application=true
 
 [rendering]
 
+anti_aliasing/quality/msaa_3d=2
 rendering_device/driver.windows="d3d12"
 lights_and_shadows/multi_bounce_occlusion/enabled=true
-anti_aliasing/quality/msaa_3d=2
+
+[shader_globals]
+
+player_pos={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

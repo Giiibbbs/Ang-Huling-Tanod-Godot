@@ -16,6 +16,7 @@ var facing := 0.0
 var _lantern_light := OmniLight3D.new()
 var _anim: AnimationPlayer
 var _moving := false
+var _shooting := 0.0      # seconds left in the shooting motion
 
 func _ready() -> void:
 	var body: Node3D = load(MODEL).instantiate()
@@ -61,8 +62,23 @@ func _setup_animations(body: Node3D) -> void:
 		src.free()
 	_anim.play("general/Idle_A")
 
+## Turn toward a target and do the firing motion.
+func shoot_at(target: Vector3) -> void:
+	var d := Vector2(target.x - position.x, target.z - position.z)
+	facing = atan2(d.x, d.y)
+	rotation.y = facing
+	_shooting = 0.45
+	_moving = false
+	if _anim:
+		_anim.play("general/Throw", 0.05)
+
 ## Move by a direction on the ground (x, z), already turned to match the camera.
 func walk(dir: Vector2, delta: float) -> void:
+	if _shooting > 0.0:
+		_shooting -= delta
+		if _shooting <= 0.0 and _anim:
+			_anim.play("general/Idle_A", 0.2)
+		return
 	if dir.length() < 0.01:
 		position.y = lerpf(position.y, hf.at(position.x, position.z), 0.5)
 		_set_moving(false)

@@ -2,6 +2,8 @@ shader_type sky;
 // A soft painted sky. At night: deep blue, stars and a glowing moon. By day: bright blue fading to haze.
 
 uniform float night : hint_range(0.0, 1.0) = 1.0;
+// 1.0 halfway between day and night: the sunset / sunrise glow
+uniform float dusk : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 moon_dir = vec3(-0.45, 0.55, -0.7);
 uniform vec3 sun_dir = vec3(0.5, 0.65, -0.55);
 
@@ -15,6 +17,9 @@ void sky() {
 	vec3 night_col = mix(vec3(0.07, 0.10, 0.22), vec3(0.015, 0.02, 0.07), pow(up, 0.45));
 	vec3 day_col = mix(vec3(0.78, 0.88, 0.95), vec3(0.28, 0.56, 0.90), pow(up, 0.6));
 	vec3 col = mix(day_col, night_col, night);
+	// sunset: orange low in the sky, purple above
+	vec3 dusk_col = mix(vec3(1.0, 0.55, 0.28), vec3(0.45, 0.3, 0.55), smoothstep(0.0, 0.45, up));
+	col = mix(col, dusk_col, dusk * (1.0 - smoothstep(0.3, 0.9, up)) * 0.9);
 
 	if (!AT_CUBEMAP_PASS) {
 		// stars: tiny twinkling points, only high in the sky

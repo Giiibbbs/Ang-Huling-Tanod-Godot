@@ -20,11 +20,13 @@ var heading := Vector2.ZERO
 var dock_end := Vector2.INF
 var is_lit := false
 var sinking := false
+var targeted := false      # a bolt is already flying at this ship
 var _phase := randf() * TAU
 var _time := 0.0
 var _sink_time := 0.0
 var _ring: MeshInstance3D
 var _ring_mat := StandardMaterial3D.new()
+var _wake: GPUParticles3D
 
 func _ready() -> void:
 	if _scenes.is_empty():
@@ -44,6 +46,9 @@ func _ready() -> void:
 	lamp.omni_range = 3.0
 	lamp.position = Vector3(-1.5, 1.0, 0)
 	add_child(lamp)
+
+	_wake = Fx.wake()
+	add_child(_wake)
 
 	var torus := TorusMesh.new()
 	torus.inner_radius = 2.0
@@ -70,6 +75,8 @@ func _process(delta: float) -> void:
 	_time += delta
 	if sinking:
 		_sink_time += delta
+		if _wake:
+			_wake.emitting = false
 		position.y -= 1.2 * delta
 		rotation.z += 1.2 * delta
 		if _sink_time > 2.0:
@@ -94,4 +101,5 @@ func hit() -> void:
 		return
 	sinking = true
 	_ring.visible = false
+	Fx.sinking(get_parent(), global_position)
 	sunk.emit(self)
