@@ -66,6 +66,7 @@ var _crate_timer := 10.0
 var _landing_marker: Node3D
 var _summit := Vector3.ZERO
 var volcano: Volcano
+var _camp := Vector3.ZERO
 var radio: Radio
 var paths: IslandPaths
 var raiders: Array[Raider] = []
@@ -250,7 +251,7 @@ func _build_props() -> void:
 	paths = IslandPaths.new(hf)
 	paths.add_deck(Vector3(_dock_end.x, 0, _dock_end.y), _dock_start, WATER_LEVEL + 0.55)
 	_place_salvage(wreck)
-	var keep_clear := [lighthouse.position, post, lapu_spot, dock_start, wreck, radio.position, stockpile.position, rack.position]
+	var keep_clear := [lighthouse.position, post, lapu_spot, dock_start, wreck, radio.position, stockpile.position, rack.position, _camp, _camp + Vector3(-1.6, 0, 0.4)]
 	keep_clear.append_array(_place_scout_points(post))
 	keep_clear.append_array(_place_resources(post))
 	# trees, palms, bushes, flowers and rocks from the model packs in assets/
@@ -284,6 +285,7 @@ func _build_hut(at: Vector3) -> void:
 	MeshKit.box(hut, Vector3(0.25, 0.25, 0.02), MeshKit.glow("#ffcf6a", 2.5), Vector3(0.35, 0.45, 0.56))
 	_place("res://assets/kenney_pirate/barrel.glb", at + Vector3(1.1, 0, 0.5), 0.0, 0.45)
 	_place("res://assets/kenney_pirate/crate.glb", at + Vector3(-1.1, 0, 0.6), 0.4, 0.55)
+	_build_campfire(hf.nearest_spot(at.x - 2.6, at.z + 2.4, 0.5, 5.0))
 	var l := OmniLight3D.new()
 	l.light_color = Color("#ffcf6a")
 	l.light_energy = 1.2
@@ -291,6 +293,24 @@ func _build_hut(at: Vector3) -> void:
 	l.position = Vector3(0.35, 0.5, 1.0)
 	hut.add_child(l)
 	parols.append(l)
+
+## The tanod's campfire by the hut, with his bedroll and a few supplies. It lights the camp at night.
+## Models: Kenney "Survival Kit" (CC0).
+func _build_campfire(at: Vector3) -> void:
+	_camp = at
+	_place("res://assets/kenney_survival/campfire-pit.glb", at, 0.3, 4.0)
+	var fire := Fx.fire(0.55, 18)
+	fire.position = at + Vector3(0, 0.3, 0)
+	add_child(fire)
+	var l := OmniLight3D.new()
+	l.light_color = Color("#ff9a45")
+	l.omni_range = 6.0
+	l.position = at + Vector3(0, 0.9, 0)
+	add_child(l)
+	parols.append(l)     # flickers like the lanterns, and counts as light at night
+	var bed := hf.nearest_spot(at.x - 1.6, at.z + 0.4, 0.4, 5.0)
+	_place("res://assets/kenney_survival/bedroll.glb", bed, 1.2, 3.0)
+	_place("res://assets/kenney_survival/barrel.glb", hf.nearest_spot(at.x + 0.2, at.z + 1.7, 0.4, 5.0), 0.0, 2.2)
 
 ## Places a model file (a .glb) in the world.
 func _place(path: String, at: Vector3, yaw := 0.0, size := 1.0) -> Node3D:

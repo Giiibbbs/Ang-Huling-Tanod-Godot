@@ -46,6 +46,10 @@ Survive until dawn. **R** restarts.
 
 ## Status
 
+**v1.2: the camp.** Models from Kenney's Survival Kit: a workbench by the hut with the axe and pickaxe on it,
+a campfire with the tanod's bedroll that lights the camp at night, and a stockpile of real logs, stones and crates
+that grows as you bring things home. (Kenney's orange wood is recoloured to the island's warm brown.)
+
 **v1.1: the volcano.** The northern mountain is now a calm, awake volcano: dark jagged rock, a crater with a
 glowing lava lake, smoke and embers. Like a real volcanic island it slopes down to the sea on every side, with low
 rocky cliffs and black sand at the water (no tall walls). Lava can't be walked on, its glow lights up enemies near
@@ -134,6 +138,7 @@ Built by Gabriel Gabiliño with AI assistance (Claude).
 - **Stylized Nature MegaKit** (free version) by [Quaternius](https://quaternius.com), CC0: trees, bushes, ferns, flowers, rocks, pebbles. Textures resized to 1024 px.
 - **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees, sea stacks, bamboo, stumps and the log pile.
 - **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), the raiders (Rogue, hooded), their animations, the crossbow and the axe.
+- **Survival Kit** by [Kenney](https://kenney.nl), CC0: workbench, pickaxe, campfire, bedroll, barrel, logs, planks, stones and crates (colours adjusted).
 - **Particle Pack** by [Kenney](https://kenney.nl), CC0: fire, smoke, flare and splash images for the effects.
 - **Pirate Kit** by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.
 - Everything else (island, water, sky, lighthouse, hut) is made in code.

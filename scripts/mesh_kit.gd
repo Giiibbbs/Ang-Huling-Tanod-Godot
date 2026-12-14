@@ -177,4 +177,11 @@ static func repaint(node: Node, colors: Dictionary) -> void:
 	for c in node.get_children():
 		repaint(c, colors)
 
+## Gives every mesh in a model one material (e.g. make Kenney's beige stones grey like the island's rocks).
+static func paint_all(node: Node, material: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = material
+	for c in node.get_children():
+		paint_all(c, material)
+
 const WOOD_COLORS := {"woodinner": "#d9b98a", "woodbark": "#7a5638", "wood": "#8a6a44"}

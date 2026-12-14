@@ -149,6 +149,29 @@ static func chips(parent: Node, at: Vector3, color: Color) -> void:
 	_burst(parent, at, 6, 1.0, 0.6, Vector2(0.3, 0.8), 80, Vector3(0, 0.3, 0),
 		[Color(0.9, 0.85, 0.75, 0.35), Color(0.9, 0.85, 0.75, 0)], Vector2(0.6, 1.4), 0.0, false, 0.3, tex("smoke_04"))
 
+## A small steady fire (campfire, torches): flickering flames that rise and fade.
+static func fire(size := 0.45, amount := 14) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = 0.7
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3.UP
+	pm.spread = 14
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = size * 0.35
+	pm.initial_velocity_min = 0.6
+	pm.initial_velocity_max = 1.2
+	pm.gravity = Vector3(0, 0.5, 0)
+	pm.scale_curve = _shrink_curve(1.0, 0.2)
+	pm.color_ramp = _ramp([Color(1, 0.9, 0.6, 1), Color(1, 0.5, 0.1, 0.9), Color(0.6, 0.15, 0.05, 0)])
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	q.material = _particle_material(4.0, true, tex("fire_01"))
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
 ## Bubbles and a little smoke while a ship goes down.
 static func sinking(parent: Node, at: Vector3) -> void:
 	_burst(parent, Vector3(at.x, 0.15, at.z), 24, 1.8, 0.25, Vector2(0.4, 1.2), 30, Vector3(0, 0.6, 0),

@@ -39,7 +39,7 @@ func _ready() -> void:
 	_hand_items["axe"] = axe
 	var pick := ToolRack.pickaxe()
 	pick.rotation.x = PI / 2.0
-	pick.position = Vector3(0, 0, 0.25)
+	pick.position = Vector3(0, 0, -0.12)
 	right.add_child(pick)
 	_hand_items["pickaxe"] = pick
 	_show_tool("")
