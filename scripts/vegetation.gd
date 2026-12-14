@@ -49,7 +49,7 @@ func _inland(x: float, z: float, h: float) -> bool:
 	return h > 1.0 and h < 6.5 and hf.slope(x, z) < 0.5 and hf.beach_at(x, z) < 0.2
 
 func _mountain_side(x: float, z: float, h: float) -> bool:
-	return h > 5.0 and h < 10.0 and hf.slope(x, z) < 0.75
+	return h > 5.0 and h < 8.5 and hf.slope(x, z) < 0.75
 
 func _grassy(x: float, z: float, h: float) -> bool:
 	return h > 0.7 and h < 7.5 and hf.slope(x, z) < 0.7 and hf.beach_at(x, z) < 0.3
@@ -58,6 +58,8 @@ func _meadow(x: float, z: float, h: float) -> bool:
 	return h > 0.8 and h < 4.5 and hf.slope(x, z) < 0.4 and hf.beach_at(x, z) < 0.2
 
 func _rocky(x: float, z: float, h: float) -> bool:
+	if Vector2(x, z).distance_to(HeightField.VOLCANO) < 15.0:
+		return false      # the volcano has its own dark rocks
 	return (hf.slope(x, z) > 0.9 and h > 0.2) or (h > -0.08 and h < 0.06)
 
 func _on_beach(x: float, z: float, h: float) -> bool:
@@ -97,7 +99,7 @@ func _scatter(label: String, files: Array, count: int, size: Vector2, grows_here
 		var h := hf.at(x, z)
 		if not grows_here.call(x, z, h):
 			continue
-		if _blocked(x, z):
+		if _blocked(x, z) or hf.near_lava(x, z):
 			continue
 		if spacing > 0.0:
 			var key := Vector2i(floori(x / spacing), floori(z / spacing))

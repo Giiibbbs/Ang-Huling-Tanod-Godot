@@ -20,7 +20,7 @@ func _init(height_field: HeightField) -> void:
 		for i in grid.region.size.x:
 			var c := Vector2i(i, j)
 			var p := cell_center(c)
-			var walkable := hf.at(p.x, p.z) > 0.3 and hf.slope(p.x, p.z) < MAX_SLOPE
+			var walkable := hf.at(p.x, p.z) > 0.3 and hf.slope(p.x, p.z) < MAX_SLOPE and not hf.is_lava(p.x, p.z)
 			grid.set_point_solid(c, not walkable)
 
 func cell_of(p: Vector3) -> Vector2i:
@@ -60,7 +60,7 @@ func set_blocked(center: Vector3, radius: float, blocked: bool) -> void:
 					grid.set_point_solid(c, true)
 				else:
 					var p := cell_center(c)
-					grid.set_point_solid(c, not (_deck.has(c) or (hf.at(p.x, p.z) > 0.3 and hf.slope(p.x, p.z) < MAX_SLOPE)))
+					grid.set_point_solid(c, not (_deck.has(c) or (hf.at(p.x, p.z) > 0.3 and hf.slope(p.x, p.z) < MAX_SLOPE and not hf.is_lava(p.x, p.z))))
 
 ## The nearest walkable square to a point.
 func _nearest_open(c: Vector2i) -> Vector2i:

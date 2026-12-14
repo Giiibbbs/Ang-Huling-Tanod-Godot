@@ -25,7 +25,7 @@ beam, swaying grass and trees, fireflies, and a starry night sky.
 
 3. **Carry it home.** You can hold **6 things**. Walk to the **stockpile** in front of the hut to drop them off.
    Building and repairs use what's in the stockpile.
-4. **Scout** from the **lighthouse** or the **cairn on the mountain top** (hold F): you see which beach the ships
+4. **Scout** from the **lighthouse** or the **cairn on the volcano's crater rim** (hold F): you see which beach the ships
    will land on tonight, and a red light marks it.
 5. **Build** with **1, 2, 3** (click to place, right-click to cancel):
 
@@ -45,6 +45,11 @@ Raiders who land walk to the **radio** by the hut. If the radio goes silent, the
 Survive until dawn. **R** restarts.
 
 ## Status
+
+**v1.1: the volcano.** The northern mountain is now an awake-but-calm volcano: dark jagged rock, a crater with a
+glowing lava lake, one lava stream spilling down the south-west side into a pool, smoke and embers. Lava can't be
+walked on (by anyone), its glow lights up enemies at night, and you scout from the crater rim. A full eruption is
+saved for a later night.
 
 **v1.0: the day.** Gathering is now the heart of the day: cut bamboo and trees, break stone, mine iron ore in a
 cave on the mountain, search the wreck, open crates that wash ashore. Tools in the hut, a 6-item carry limit and a
@@ -113,6 +118,7 @@ try to land on the beaches.
 | `scripts/stockpile.gd`, `tool_rack.gd`, `scout_point.gd` | The stockpile, the tools, and the lookout spots |
 | `scripts/character_anims.gd` | Shares the KayKit animations between characters |
 | `scripts/fx.gd` | Explosions, splashes, the crossbow bolt and ship wakes |
+| `scripts/volcano.gd`, `shaders/lava.gdshader` | The volcano's lava, rocks, glow, smoke and embers (its shape is in `height_field.gd`) |
 | `scripts/vegetation.gd` | Places the trees, palms, plants and rocks from `assets/` |
 | `scripts/lighthouse.gd`, `tanod.gd`, `boat.gd`, `camera_rig.gd` | The main pieces |
 | `shaders/sky.gdshader` | Night sky with stars and moon, day sky |

@@ -11,6 +11,10 @@ const HIGH_GRASS := Color("#3f7a2e")
 const ROCK := Color("#736756")
 const ROCK_DARK := Color("#5c5245")
 const MOUNTAIN_ROCK := Color("#7f776b")
+const BASALT := Color("#3e3a37")         # the volcano: dark rock
+const BASALT_DARK := Color("#2f2b29")
+const ASH := Color("#6d665e")
+const LAVA_CRUST := Color("#231d1a")     # cooled lava along the stream
 
 const SEA_SHALLOW := Color("#4cc4bb")
 const SEA_REEF := Color("#2a8fa6")
@@ -25,6 +29,15 @@ static func ground_color(hf: HeightField, x: float, z: float, h: float, up: floa
 		return WET_SAND.lerp(SEA_DEEP.darkened(0.3), clampf(-h / 0.6, 0.0, 1.0))
 	if h < 0.16:
 		return WET_SAND
+	var vd := Vector2(x, z).distance_to(HeightField.VOLCANO)
+	if vd < 17.0 and h > 4.0:
+		# the volcano: black crust by the lava, dark basalt up high, grey ash lower down
+		if hf.near_lava(x, z) and (hf.is_lava(x, z) or vd < HeightField.RIM_RADIUS + 1.5):
+			return LAVA_CRUST
+		if h > 9.0 or (up < 0.78 and h > 6.5):
+			return BASALT if n < 0.55 else BASALT_DARK
+		if h > 6.5:
+			return ASH if n < 0.6 else BASALT
 	if up < 0.78 and h > 0.3:        # steeper than ~40 degrees: bare rock (cliffs, mountain faces)
 		return rock
 	if h > 7.5:                      # the mountain top is bare rock, with a few green patches
@@ -160,7 +173,7 @@ static func build_grass(hf: HeightField, rng: RandomNumberGenerator, count: int,
 		var x := rng.randf_range(HeightField.MIN_X, HeightField.MIN_X + HeightField.SIZE_X)
 		var z := rng.randf_range(HeightField.MIN_Z, HeightField.MIN_Z + HeightField.SIZE_Z)
 		var h := hf.at(x, z)
-		if h < 0.62 or h > 7.0 or hf.slope(x, z) > 0.75 or hf.beach_at(x, z) > 0.3:
+		if h < 0.62 or h > 7.0 or hf.slope(x, z) > 0.75 or hf.beach_at(x, z) > 0.3 or hf.near_lava(x, z):
 			continue
 		var clear := true
 		for p in keep_clear:

@@ -147,7 +147,7 @@ func _can_step(s: Vector2) -> bool:
 		return false
 	var nx := position.x + s.x
 	var nz := position.z + s.y
-	if not hf.is_land(nx, nz):
+	if not hf.is_land(nx, nz) or hf.is_lava(nx, nz):
 		return false
 	return absf(hf.at(nx, nz) - hf.at(position.x, position.z)) < MAX_STEP
 

@@ -64,6 +64,7 @@ var _work_bar := ProgressBar.new()
 var _crate_timer := 10.0
 var _landing_marker: Node3D
 var _summit := Vector3.ZERO
+var volcano: Volcano
 var radio: Radio
 var paths: IslandPaths
 var raiders: Array[Raider] = []
@@ -111,11 +112,14 @@ func _ready() -> void:
 	_build_world_light()
 	_build_ground_and_sea()
 	_build_lighthouse()
+	volcano = Volcano.new()
+	volcano.hf = hf
+	add_child(volcano)
 	_build_props()
 	_build_tanod_and_camera()
 	_build_screen_effects()
 	_load_settings()
-	_show_message("DAY 1\nTake the tools from the hut, gather what you can (F), and build your defences (1, 2, 3).\nScout from the lighthouse or the mountain top. The Kordan come at dusk. Protect the radio.", 8.0)
+	_show_message("DAY 1\nTake the tools from the hut, gather what you can (F), and build your defences (1, 2, 3).\nScout from the lighthouse or the volcano. The Kordan come at dusk. Protect the radio.", 8.0)
 
 # ---------------------------------------------------------------- setup
 
@@ -674,6 +678,8 @@ func _mouse_on_sea():
 func _is_lit(p: Vector3) -> bool:
 	if lighthouse.lights(p.x, p.z):
 		return true
+	if volcano.lights(p.x, p.z):
+		return true
 	for l in parols:
 		if Vector2(p.x - l.global_position.x, p.z - l.global_position.z).length() < 4.5:
 			return true
@@ -1030,22 +1036,19 @@ func _place_scout_points(post: Vector3) -> Array:
 	_add_interactable(cairn)
 	return [lh.position, _summit]
 
-## The highest spot on the mountain that you can walk up to.
+## The scouting spot on the volcano: on the crater rim, on the side facing the camera if it can be reached.
 func _find_summit(post: Vector3) -> Vector3:
-	var spots: Array = []
-	var x := HeightField.MIN_X + 2.0
-	while x < HeightField.MIN_X + HeightField.SIZE_X - 2.0:
-		var z := HeightField.MIN_Z + 2.0
-		while z < HeightField.MIN_Z + HeightField.SIZE_Z - 2.0:
-			var h := hf.at(x, z)
-			if h > 6.0 and hf.slope(x, z) < 0.6:
-				spots.append(Vector3(x, h, z))
-			z += 1.0
-		x += 1.0
-	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.y > b.y)
-	for k in mini(spots.size(), 60):
-		if _reachable(post, spots[k]):
-			return spots[k]
+	for r: float in [HeightField.RIM_RADIUS + 1.0, HeightField.RIM_RADIUS + 2.0, HeightField.RIM_RADIUS + 3.0]:
+		for k in 24:
+			# start at the south (towards the camera) and swing out to both sides
+			var a := PI / 2.0 + (k / 2 + 1) * 0.26 * (1 if k % 2 == 0 else -1)
+			var x := HeightField.VOLCANO.x + cos(a) * r
+			var z := HeightField.VOLCANO.y + sin(a) * r
+			var p := Vector3(x, hf.at(x, z), z)
+			if hf.near_lava(x, z) or hf.slope(x, z) > 1.0:
+				continue
+			if _reachable(post, p):
+				return p
 	return post
 
 ## Bamboo, trees to chop, boulders to break, and the iron-ore cave. Returns their spots.
@@ -1069,7 +1072,7 @@ func _scatter_resources(kind: String, count: int, grows_here: Callable, post: Ve
 		var x := rng.randf_range(HeightField.MIN_X + 4, HeightField.MIN_X + HeightField.SIZE_X - 4)
 		var z := rng.randf_range(HeightField.MIN_Z + 4, HeightField.MIN_Z + HeightField.SIZE_Z - 4)
 		var h := hf.at(x, z)
-		if not grows_here.call(x, z, h):
+		if not grows_here.call(x, z, h) or hf.near_lava(x, z):
 			continue
 		var p := Vector3(x, h, z)
 		if _too_close(p, spots, 5.0) or _too_close(p, busy, 6.0) or not _reachable(post, p):
@@ -1090,7 +1093,7 @@ func _place_ore_cave(post: Vector3, spots: Array) -> Vector3:
 		var x := rng.randf_range(HeightField.MIN_X + 4, HeightField.MIN_X + HeightField.SIZE_X - 4)
 		var z := rng.randf_range(HeightField.MIN_Z + 4, HeightField.MIN_Z + HeightField.SIZE_Z - 4)
 		var h := hf.at(x, z)
-		if h < 4.0 or h > 9.0 or hf.slope(x, z) < 0.35 or hf.slope(x, z) > 0.9:
+		if h < 4.0 or h > 9.0 or hf.slope(x, z) < 0.35 or hf.slope(x, z) > 0.9 or hf.near_lava(x, z):
 			continue
 		# on the south side of the mountain, so the default camera (looking north) can see it
 		var uphill_z := hf.at(x, z + 1) - hf.at(x, z - 1)
