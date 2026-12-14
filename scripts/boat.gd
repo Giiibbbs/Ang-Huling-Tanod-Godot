@@ -1,7 +1,8 @@
 class_name Boat
 extends Node3D
-## A Kordan boat heading for a beach. When it is lit, a ring shows and the tanod can shoot it.
+## A Kordan ship heading for a beach. When it is lit, a ring shows and the tanod can shoot it.
 ## If it reaches the beach, it has landed (bad for the island).
+## Model: Kenney "Pirate Kit" (CC0), the dark-sailed ships.
 
 signal landed(boat: Boat)
 signal sunk(boat: Boat)
@@ -9,10 +10,14 @@ signal sunk(boat: Boat)
 const SPEED := 1.2          # units per second
 const WATER_Y := 0.12
 
-static var _hull_mesh: ArrayMesh
+const MODELS := ["res://assets/kenney_pirate/ship-pirate-small.glb", "res://assets/kenney_pirate/ship-pirate-medium.glb"]
+const MODEL_SCALE := 0.3
+static var _scenes: Array = []
 
 var hf: HeightField
 var heading := Vector2.ZERO
+## If set, the ship lands when it reaches this spot (the end of the dock) instead of the sand.
+var dock_end := Vector2.INF
 var is_lit := false
 var sinking := false
 var _phase := randf() * TAU
@@ -22,22 +27,27 @@ var _ring: MeshInstance3D
 var _ring_mat := StandardMaterial3D.new()
 
 func _ready() -> void:
-	if _hull_mesh == null:
-		_hull_mesh = MeshKit.extrude(PackedVector2Array([Vector2(-0.9, -0.3), Vector2(0.6, -0.3), Vector2(1.1, 0), Vector2(0.6, 0.3), Vector2(-0.9, 0.3)]), 0.35)
-	# The outline is drawn in x/y, so turn it to lie flat: length along x, width along z, height along y.
-	var hull := MeshInstance3D.new()
-	hull.mesh = _hull_mesh
-	hull.material_override = MeshKit.mat("#4a505c")
-	hull.rotation.x = PI / 2.0
-	hull.position.y = 0.17
-	add_child(hull)
-	MeshKit.box(self, Vector3(0.6, 0.35, 0.42), MeshKit.mat("#6c7280"), Vector3(-0.2, 0.5, 0))
-	MeshKit.box(self, Vector3(0.04, 0.7, 0.04), MeshKit.mat("#2b2b33"), Vector3(-0.25, 0.95, 0))
-	MeshKit.lump(self, 0.07, MeshKit.glow("#ff3b30", 4.0), Vector3(-0.85, 0.5, 0), 4)   # red stern lamp
+	if _scenes.is_empty():
+		for path in MODELS:
+			_scenes.append(load(path))
+	# The ship models point their bow along +z; the boat's logic points along +x, so turn the model.
+	var ship: Node3D = _scenes[randi() % _scenes.size()].instantiate()
+	ship.rotation.y = PI / 2.0
+	ship.scale = Vector3.ONE * MODEL_SCALE
+	ship.position.y = -0.3          # sit low in the water
+	add_child(ship)
+	# a red lamp at the stern, so you can spot ships in the dark
+	MeshKit.lump(self, 0.09, MeshKit.glow("#ff3b30", 4.0), Vector3(-1.4, 0.9, 0), 6)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("#ff4a3a")
+	lamp.light_energy = 0.8
+	lamp.omni_range = 3.0
+	lamp.position = Vector3(-1.5, 1.0, 0)
+	add_child(lamp)
 
 	var torus := TorusMesh.new()
-	torus.inner_radius = 1.15
-	torus.outer_radius = 1.3
+	torus.inner_radius = 2.0
+	torus.outer_radius = 2.2
 	torus.rings = 20
 	torus.ring_segments = 3
 	_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -67,8 +77,9 @@ func _process(delta: float) -> void:
 		return
 	var next := Vector2(position.x, position.z) + heading * SPEED * delta
 	# land just ahead? then the boat has reached the beach
-	var ahead := next + heading * 0.5
-	if hf.at(ahead.x, ahead.y) > 0.2:
+	var ahead := next + heading * 1.8   # the bow is about 1.5 ahead of the middle
+	var at_dock := dock_end != Vector2.INF and ahead.distance_to(dock_end) < 1.2
+	if at_dock or hf.at(ahead.x, ahead.y) > 0.2:
 		landed.emit(self)
 		queue_free()
 		return

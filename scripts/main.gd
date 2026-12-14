@@ -1,5 +1,5 @@
 extends Node3D
-## Ang Huling Tanod, Godot remake, v0.4: the new island with real trees, palms, bushes, flowers and rocks.
+## Ang Huling Tanod, Godot remake, v0.5: Kordan ships, the dock and the shipwreck from the Pirate Kit.
 ## Everything is built from code here so it is easy to read top to bottom.
 ## Controls: WASD / arrows walk, Q / E turn the camera, mouse wheel zooms,
 ## move the mouse to aim the lighthouse, click a lit boat to shoot it, T switches day and night,
@@ -33,6 +33,8 @@ var _sky_mat := ShaderMaterial.new()
 var _fireflies: GPUParticles3D
 var _high_quality := true
 var _grass: MultiMeshInstance3D
+var _bobbers: Array[Node3D] = []      # things floating on the water (the rowboat)
+var _dock_end := Vector2.INF           # ships heading for the east beach tie up here
 
 func _ready() -> void:
 	rng.seed = 7
@@ -154,7 +156,9 @@ func _build_props() -> void:
 	var lapu_spot := hf.nearest_spot(37.6, 26.1, 0.3, 4.0)    # the south-east islet
 	_build_hut(post)
 	_build_lapu_lapu(lapu_spot)
-	var keep_clear := [lighthouse.position, post, lapu_spot]
+	var dock_start := _build_dock(Vector2(42.9, -2.6))
+	var wreck := _build_wreck(Vector2(-20, 24))
+	var keep_clear := [lighthouse.position, post, lapu_spot, dock_start, wreck]
 	# trees, palms, bushes, flowers and rocks from the model packs in assets/
 	var vegetation := Vegetation.new()
 	vegetation.name = "Vegetation"
@@ -184,6 +188,8 @@ func _build_hut(at: Vector3) -> void:
 	var roof := MeshKit.cylinder(hut, 0.0, 1.15, 0.7, 4, MeshKit.mat("#b48a4a"), Vector3(0, 1.15, 0))
 	roof.rotation.y = PI / 4.0
 	MeshKit.box(hut, Vector3(0.25, 0.25, 0.02), MeshKit.glow("#ffcf6a", 2.5), Vector3(0.35, 0.45, 0.56))
+	_place("res://assets/kenney_pirate/barrel.glb", at + Vector3(1.1, 0, 0.5), 0.0, 0.45)
+	_place("res://assets/kenney_pirate/crate.glb", at + Vector3(-1.1, 0, 0.6), 0.4, 0.55)
 	var l := OmniLight3D.new()
 	l.light_color = Color("#ffcf6a")
 	l.light_energy = 1.2
@@ -191,6 +197,59 @@ func _build_hut(at: Vector3) -> void:
 	l.position = Vector3(0.35, 0.5, 1.0)
 	hut.add_child(l)
 	parols.append(l)
+
+## Places a model file (a .glb) in the world.
+func _place(path: String, at: Vector3, yaw := 0.0, size := 1.0) -> Node3D:
+	var n: Node3D = load(path).instantiate()
+	n.position = at
+	n.rotation.y = yaw
+	n.scale = Vector3.ONE * size
+	add_child(n)
+	return n
+
+## Walks from a beach out toward the open sea and returns the first spot where the water starts.
+func _water_edge(beach: Vector2) -> Vector2:
+	var out := beach.normalized()
+	var p := beach
+	for i in 80:
+		if hf.at(p.x, p.y) < WATER_LEVEL - 0.02:
+			return p
+		p += out * 0.25
+	return p
+
+## A wooden dock running from the east beach into the sea, with the tanod's rowboat tied to it.
+## Models: Kenney "Pirate Kit" (CC0).
+func _build_dock(beach: Vector2) -> Vector3:
+	var edge := _water_edge(beach)
+	var out := beach.normalized()
+	var yaw := atan2(out.x, out.y)           # the dock pieces run along their own z
+	var piece := 2.5 * 0.7                    # one dock piece is 2.5 long; scaled to 0.7
+	var start := edge - out * piece * 0.8     # begin a little up the sand
+	for k in 4:
+		var c := start + out * piece * k
+		# deck at a fixed height just above the water; the posts reach down into the sand or sea
+		_place("res://assets/kenney_pirate/structure-platform-dock.glb", Vector3(c.x, WATER_LEVEL + 0.55 - 1.31 * 0.7, c.y), yaw, 0.7)
+	_dock_end = start + out * piece * 3.5
+	var side := Vector2(-out.y, out.x)
+	var boat_at := start + out * piece * 2.6 + side * 1.6
+	var rowboat := _place("res://assets/kenney_pirate/boat-row-small.glb", Vector3(boat_at.x, WATER_LEVEL - 0.15, boat_at.y), yaw, 0.7)
+	_bobbers.append(rowboat)
+	var s := hf.nearest_spot(start.x - out.x * 2.0, start.y - out.y * 2.0, 0.2, 1.5)
+	_place("res://assets/kenney_pirate/crate.glb", s + Vector3(0.4, 0, 0.6), 0.3, 0.6)
+	_place("res://assets/kenney_pirate/barrel.glb", s + Vector3(-0.5, 0, 0.2), 0.0, 0.5)
+	return Vector3(start.x, 0, start.y)
+
+## An old shipwreck half-buried at the edge of the south-west beach.
+func _build_wreck(beach: Vector2) -> Vector3:
+	var edge := _water_edge(beach)
+	var out := beach.normalized()
+	var at := edge - out * 0.5
+	var wreck := _place("res://assets/kenney_pirate/ship-wreck.glb", Vector3(at.x, hf.at(at.x, at.y) - 0.35, at.y), atan2(out.x, out.y) + 1.1, 0.33)
+	wreck.rotation.z = 0.25      # lying on its side
+	var c := hf.nearest_spot(at.x - out.x * 3.0, at.y - out.y * 3.0, 0.2, 1.2)
+	_place("res://assets/kenney_pirate/crate-bottles.glb", c, 0.8, 0.55)
+	_place("res://assets/kenney_pirate/chest.glb", c + Vector3(1.0, 0, -0.5), -0.4, 0.5)
+	return Vector3(at.x, 0, at.y)
 
 func _build_lapu_lapu(at: Vector3) -> void:
 	# a figure of stone on his beach, facing the islet (no face, no words)
@@ -360,6 +419,9 @@ func _process(delta: float) -> void:
 	if _lapu_crack:
 		_lapu_crack.emission_energy_multiplier = 1.6 + sin(_time * 2.0) * 0.5
 
+	for b in _bobbers:
+		b.position.y = WATER_LEVEL - 0.15 + sin(_time * 1.8) * 0.04
+		b.rotation.z = sin(_time * 1.3) * 0.04
 	_update_bits(delta)
 	_apply_day_night()
 	_hud.text = "NIGHT 1     SUNK %d     LANDED %d%s" % [sunk_count, landed_count, "" if _high_quality else "     (low graphics)"]
@@ -382,7 +444,7 @@ func _shoot(at) -> void:
 	if at == null:
 		return
 	var best: Boat = null
-	var best_d := 1.6
+	var best_d := 2.4
 	for b in boats:
 		if b.sinking or not b.is_lit:
 			continue
@@ -400,7 +462,13 @@ func _spawn_boat() -> void:
 	b.hf = hf
 	b.position = Vector3(beach.x + cos(out) * 34.0, Boat.WATER_Y, beach.y + sin(out) * 34.0)
 	add_child(b)
-	b.aim_at(beach)
+	if beach == BEACHES[3] and _dock_end != Vector2.INF:
+		# the east beach has the dock: sail to its end
+		b.position = Vector3(_dock_end.x + cos(out) * 34.0, Boat.WATER_Y, _dock_end.y + sin(out) * 34.0)
+		b.dock_end = _dock_end
+		b.aim_at(_dock_end)
+	else:
+		b.aim_at(beach)
 	b.landed.connect(_on_boat_landed)
 	b.sunk.connect(_on_boat_sunk)
 	boats.append(b)

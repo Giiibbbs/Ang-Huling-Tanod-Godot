@@ -8,6 +8,10 @@ beam, swaying grass and trees, fireflies, and a starry night sky.
 
 ## Status
 
+**v0.5: ships, a dock and a shipwreck.** The Kordan ships are dark-sailed ships from Kenney's Pirate Kit. The east
+beach has a wooden dock (ships heading there tie up at its end) with the tanod's rowboat; an old shipwreck lies on the
+south-west beach.
+
 **v0.4: real trees and plants.** Palms, trees, bushes, ferns, flowers, rocks and sea stacks from free model packs
 (see Credits), placed by height and slope and swaying in the wind.
 
@@ -56,4 +60,5 @@ Built by Gabriel Gabiliño with AI assistance (Claude).
 
 - **Stylized Nature MegaKit** (free version) by [Quaternius](https://quaternius.com), CC0: trees, bushes, ferns, flowers, rocks, pebbles. Textures resized to 1024 px.
 - **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees and sea stacks.
-- Everything else (island, water, sky, lighthouse, tanod, boats) is made in code.
+- **Pirate Kit** by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.
+- Everything else (island, water, sky, lighthouse, tanod, hut) is made in code.
