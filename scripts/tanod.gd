@@ -6,8 +6,6 @@ extends Node3D
 const SPEED := 4.2           # units per second
 const MAX_STEP := 0.2        # how much higher the ground may be per small step (blocks cliffs)
 const MODEL := "res://assets/kaykit_adventurers/Ranger.glb"
-const ANIMS_GENERAL := "res://assets/kaykit_adventurers/Rig_Medium_General.glb"
-const ANIMS_MOVE := "res://assets/kaykit_adventurers/Rig_Medium_MovementBasic.glb"
 const CROSSBOW := "res://assets/kaykit_adventurers/crossbow_1handed.gltf"
 const MODEL_SCALE := 0.75
 
@@ -45,22 +43,15 @@ func _ready() -> void:
 	_lantern_light.position = Vector3(0, -0.25, 0.25)
 	left.add_child(_lantern_light)
 
-## The character file has no animations of its own; they come from two shared animation files
-## made for the same skeleton. Copy them in, and make the walk, run and idle loop.
 func _setup_animations(body: Node3D) -> void:
-	_anim = AnimationPlayer.new()
-	body.add_child(_anim)
-	_anim.root_node = _anim.get_path_to(body)
-	for path in [ANIMS_GENERAL, ANIMS_MOVE]:
-		var src: Node = load(path).instantiate()
-		var player: AnimationPlayer = src.find_child("AnimationPlayer", true, false)
-		var lib: AnimationLibrary = player.get_animation_library("").duplicate(true)
-		for name in lib.get_animation_list():
-			if name.begins_with("Walking") or name.begins_with("Running") or name.begins_with("Idle"):
-				lib.get_animation(name).loop_mode = Animation.LOOP_LINEAR
-		_anim.add_animation_library("general" if path == ANIMS_GENERAL else "move", lib)
-		src.free()
-	_anim.play("general/Idle_A")
+	_anim = CharacterAnims.attach(body)
+
+## Bend down and pick something up (collecting driftwood or scrap).
+func pick_up() -> void:
+	_shooting = 0.9
+	_moving = false
+	if _anim:
+		_anim.play("general/PickUp", 0.1)
 
 ## Turn toward a target and do the firing motion.
 func shoot_at(target: Vector3) -> void:
