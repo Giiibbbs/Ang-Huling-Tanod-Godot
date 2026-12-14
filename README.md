@@ -46,10 +46,11 @@ Survive until dawn. **R** restarts.
 
 ## Status
 
-**v1.1: the volcano.** The northern mountain is now an awake-but-calm volcano: dark jagged rock, a crater with a
-glowing lava lake, one lava stream spilling down the south-west side into a pool, smoke and embers. Lava can't be
-walked on (by anyone), its glow lights up enemies at night, and you scout from the crater rim. A full eruption is
-saved for a later night.
+**v1.1: the volcano.** The northern mountain is now a calm, awake volcano: dark jagged rock, a crater with a
+glowing lava lake, smoke and embers. Like a real volcanic island it slopes down to the sea on every side, with low
+rocky cliffs and black sand at the water (no tall walls). Lava can't be walked on, its glow lights up enemies near
+the crater at night, and you scout from the crater rim. Lava flowing down the sides is saved for an eruption on a
+later night.
 
 **v1.0: the day.** Gathering is now the heart of the day: cut bamboo and trees, break stone, mine iron ore in a
 cave on the mountain, search the wreck, open crates that wash ashore. Tools in the hut, a 6-item carry limit and a

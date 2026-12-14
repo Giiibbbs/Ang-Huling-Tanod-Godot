@@ -14,7 +14,8 @@ const MOUNTAIN_ROCK := Color("#7f776b")
 const BASALT := Color("#3e3a37")         # the volcano: dark rock
 const BASALT_DARK := Color("#2f2b29")
 const ASH := Color("#6d665e")
-const LAVA_CRUST := Color("#231d1a")     # cooled lava along the stream
+const LAVA_CRUST := Color("#231d1a")     # cooled lava around the crater
+const BLACK_SAND := Color("#4a4642")
 
 const SEA_SHALLOW := Color("#4cc4bb")
 const SEA_REEF := Color("#2a8fa6")
@@ -30,13 +31,15 @@ static func ground_color(hf: HeightField, x: float, z: float, h: float, up: floa
 	if h < 0.16:
 		return WET_SAND
 	var vd := Vector2(x, z).distance_to(HeightField.VOLCANO)
+	if vd < 20.0 and h > 0.16 and hf.sea_dist(x, z) < 2.2 and hf.beach_at(x, z) < 0.4:
+		return BLACK_SAND if n < 0.7 else BASALT_DARK      # volcanic shore: black sand and dark rock
 	if vd < 17.0 and h > 4.0:
 		# the volcano: black crust by the lava, dark basalt up high, grey ash lower down
 		if hf.near_lava(x, z) and (hf.is_lava(x, z) or vd < HeightField.RIM_RADIUS + 1.5):
 			return LAVA_CRUST
-		if h > 9.0 or (up < 0.78 and h > 6.5):
+		if h > 8.0 or (up < 0.78 and h > 5.0):
 			return BASALT if n < 0.55 else BASALT_DARK
-		if h > 6.5:
+		if h > 5.5:
 			return ASH if n < 0.6 else BASALT
 	if up < 0.78 and h > 0.3:        # steeper than ~40 degrees: bare rock (cliffs, mountain faces)
 		return rock
