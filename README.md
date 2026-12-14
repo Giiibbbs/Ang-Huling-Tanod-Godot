@@ -8,6 +8,9 @@ beam, swaying grass and trees, fireflies, and a starry night sky.
 
 ## Status
 
+**v0.6: a real tanod.** The tanod is now the Ranger from KayKit Adventurers, with idle and running animations, a
+crossbow in his right hand and a glowing lantern in his left.
+
 **v0.5: ships, a dock and a shipwreck.** The Kordan ships are dark-sailed ships from Kenney's Pirate Kit. The east
 beach has a wooden dock (ships heading there tie up at its end) with the tanod's rowboat; an old shipwreck lies on the
 south-west beach.
@@ -60,5 +63,6 @@ Built by Gabriel Gabiliño with AI assistance (Claude).
 
 - **Stylized Nature MegaKit** (free version) by [Quaternius](https://quaternius.com), CC0: trees, bushes, ferns, flowers, rocks, pebbles. Textures resized to 1024 px.
 - **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees and sea stacks.
+- **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), his animations and the crossbow.
 - **Pirate Kit** by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.
-- Everything else (island, water, sky, lighthouse, tanod, hut) is made in code.
+- Everything else (island, water, sky, lighthouse, hut) is made in code.
