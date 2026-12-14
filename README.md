@@ -6,25 +6,49 @@ A remake of [Ang Huling Tanod](https://github.com/Giiibbbs/Ang-Huling-Tanod), my
 **Godot 4.8** with a cozy, stylized HD look: soft lighting with global illumination, mist that catches the lighthouse
 beam, swaying grass and trees, fireflies, and a starry night sky.
 
-## How to play (Night 1)
+## How to play (Day 1 and Night 1)
 
-**Day (2:30).** Walk the beaches and press **F** to collect driftwood (wood) and search the shipwreck (scrap).
-Build with **1, 2, 3** (click to place, right-click to cancel):
+**Day (3:30).** Get ready before dusk.
+
+1. **Take the tools** from the rack by the hut (**F**): the **palakol** (axe) and the **piko** (pickaxe).
+2. **Gather** by walking up to things and **holding F** (a bar fills; walking away cancels):
+
+| Where | What you get | Needs |
+|---|---|---|
+| Bamboo clumps (lowlands) | wood | nothing (faster with the palakol) |
+| Trees (inland) | wood, 2 at a time; the tree falls | palakol |
+| Boulders (mountain foot) | stone | piko |
+| The cave on the mountain | iron ore | piko |
+| The shipwreck (south-west beach) | scrap | nothing |
+| Crates that wash ashore during the day | wood, scrap, sometimes iron | nothing |
+| Driftwood on the beaches | wood | nothing |
+
+3. **Carry it home.** You can hold **6 things**. Walk to the **stockpile** in front of the hut to drop them off.
+   Building and repairs use what's in the stockpile.
+4. **Scout** from the **lighthouse** or the **cairn on the mountain top** (hold F): you see which beach the ships
+   will land on tonight, and a red light marks it.
+5. **Build** with **1, 2, 3** (click to place, right-click to cancel):
 
 | Key | Build | Cost | What it does |
 |---|---|---|---|
 | 1 | **Sulô** (torch) | 1 wood | Lights the area so enemies there can be seen and shot |
-| 2 | **Bakod** (bamboo barricade) | 2 wood | Raiders must go around it or hack through it |
-| 3 | **Bantayan** (bamboo watchtower) | 4 wood, 2 scrap | Fires at lit enemies nearby by itself |
+| 2 | **Bakod** (bamboo barricade) | 3 wood | Raiders must go around it or hack through it |
+| 3 | **Bantayan** (bamboo watchtower) | 5 wood, 2 stone, 1 scrap | Fires at lit enemies nearby by itself |
+| F at the lighthouse | **Lamp upgrade** (once) | 3 stone, 2 scrap, 2 iron | A wider, brighter beam |
+| F at the radio | **Repair** | 1 scrap | +20 to the radio |
 
 Press **N** to start the night early.
 
-**Night.** Kordan ships sail to the dock. Aim the lighthouse with the mouse; whatever it lights can be shot.
+**Night.** Kordan ships sail to tonight's beach. Aim the lighthouse with the mouse; whatever it lights can be shot.
 Click a lit enemy (it shows a ring) to fire your crossbow (1 s reload; the circle on the ground is your range).
 Raiders who land walk to the **radio** by the hut. If the radio goes silent, the night is lost.
 Survive until dawn. **R** restarts.
 
 ## Status
+
+**v1.0: the day.** Gathering is now the heart of the day: cut bamboo and trees, break stone, mine iron ore in a
+cave on the mountain, search the wreck, open crates that wash ashore. Tools in the hut, a 6-item carry limit and a
+stockpile, scouting (the landing beach is different each game), a lighthouse lamp upgrade, and radio repairs.
 
 **v0.9: Night 1 is playable.** A timed day to collect and build, dusk, a night of ships and raiders, the radio to
 protect, and a win at dawn or a loss if the radio falls. Raiders find their way around cliffs and barricades (A*).
@@ -66,7 +90,7 @@ try to land on the beaches.
 | Mouse wheel | Zoom |
 | Mouse | Aim the lighthouse beam |
 | Left click | Shoot a lit enemy (it shows a ring), or place a building |
-| F | Collect (driftwood, shipwreck) |
+| F | Use: tap for quick things, hold to cut, mine, search, scout, repair |
 | 1 / 2 / 3 | Build a torch / barricade / watchtower |
 | N | Start the night early |
 | R | Restart |
@@ -83,7 +107,10 @@ try to land on the beaches.
 | `scripts/terrain_builder.gd` | Ground and sea meshes, colours by height and slope |
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
 | `scripts/radio.gd`, `raider.gd`, `island_paths.gd` | The radio, the raiders, and how raiders find their way |
-| `scripts/structures.gd`, `torch_post.gd`, `barricade.gd`, `watchtower.gd`, `salvage.gd` | Things you build and collect |
+| `scripts/structures.gd`, `torch_post.gd`, `barricade.gd`, `watchtower.gd` | Things you build |
+| `scripts/interactable.gd` | The base for everything F works on (prompt, hold time, tool, result) |
+| `scripts/resource_node.gd`, `salvage.gd` | Bamboo, trees, stone, iron ore; driftwood, the wreck, crates |
+| `scripts/stockpile.gd`, `tool_rack.gd`, `scout_point.gd` | The stockpile, the tools, and the lookout spots |
 | `scripts/character_anims.gd` | Shares the KayKit animations between characters |
 | `scripts/fx.gd` | Explosions, splashes, the crossbow bolt and ship wakes |
 | `scripts/vegetation.gd` | Places the trees, palms, plants and rocks from `assets/` |
@@ -98,8 +125,8 @@ try to land on the beaches.
 Built by Gabriel Gabiliño with AI assistance (Claude).
 
 - **Stylized Nature MegaKit** (free version) by [Quaternius](https://quaternius.com), CC0: trees, bushes, ferns, flowers, rocks, pebbles. Textures resized to 1024 px.
-- **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees and sea stacks.
-- **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), the raiders (Rogue, hooded), their animations and the crossbow.
+- **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees, sea stacks, bamboo, stumps and the log pile.
+- **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), the raiders (Rogue, hooded), their animations, the crossbow and the axe.
 - **Particle Pack** by [Kenney](https://kenney.nl), CC0: fire, smoke, flare and splash images for the effects.
 - **Pirate Kit** by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.
 - Everything else (island, water, sky, lighthouse, hut) is made in code.

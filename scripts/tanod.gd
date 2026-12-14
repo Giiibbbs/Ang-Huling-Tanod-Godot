@@ -15,6 +15,9 @@ var _lantern_light := OmniLight3D.new()
 var _anim: AnimationPlayer
 var _moving := false
 var _shooting := 0.0      # seconds left in the shooting motion
+var _hand_items := {}     # what he can hold in his right hand: "" (the crossbow), "axe", "pickaxe"
+var _work_timer := 0.0
+var _working := false
 
 func _ready() -> void:
 	var body: Node3D = load(MODEL).instantiate()
@@ -27,7 +30,19 @@ func _ready() -> void:
 	var right := BoneAttachment3D.new()
 	right.bone_name = "handslot.r"
 	skeleton.add_child(right)
-	right.add_child(load(CROSSBOW).instantiate())
+	var crossbow: Node3D = load(CROSSBOW).instantiate()
+	right.add_child(crossbow)
+	_hand_items[""] = crossbow
+	# tools, hidden until he works with them
+	var axe: Node3D = load(ToolRack.AXE).instantiate()
+	right.add_child(axe)
+	_hand_items["axe"] = axe
+	var pick := ToolRack.pickaxe()
+	pick.rotation.x = PI / 2.0
+	pick.position = Vector3(0, 0, 0.25)
+	right.add_child(pick)
+	_hand_items["pickaxe"] = pick
+	_show_tool("")
 
 	# a glowing lantern in the left hand
 	var left := BoneAttachment3D.new()
@@ -53,8 +68,39 @@ func pick_up() -> void:
 	if _anim:
 		_anim.play("general/PickUp", 0.1)
 
+## Keep working at something (hold F): face it, hold the right tool, repeat the motion.
+func work(at: Vector3, tool: String, motion: String, delta: float) -> void:
+	_show_tool(tool)
+	var d := Vector2(at.x - position.x, at.z - position.z)
+	if d.length() > 0.05:
+		facing = atan2(d.x, d.y)
+		rotation.y = lerp_angle(rotation.y, facing, 0.3)
+	position.y = hf.at(position.x, position.z)
+	_moving = false
+	_working = true
+	_work_timer -= delta
+	if _work_timer <= 0.0 and _anim:
+		_anim.play(motion, 0.1)
+		_anim.seek(0.0, true)
+		_work_timer = maxf(0.5, _anim.get_animation(motion).length * 0.9)
+
+## Stop working: crossbow back in hand, stand.
+func stop_work() -> void:
+	if not _working:
+		return
+	_working = false
+	_work_timer = 0.0
+	_show_tool("")
+	if _anim and _shooting <= 0.0:
+		_anim.play("general/Idle_A", 0.2)
+
+func _show_tool(tool: String) -> void:
+	for k in _hand_items:
+		_hand_items[k].visible = k == tool
+
 ## Turn toward a target and do the firing motion.
 func shoot_at(target: Vector3) -> void:
+	stop_work()
 	var d := Vector2(target.x - position.x, target.z - position.z)
 	facing = atan2(d.x, d.y)
 	rotation.y = facing

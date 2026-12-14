@@ -5,6 +5,7 @@ extends Node3D
 
 const BEAM_LENGTH := 80.0
 const BEAM_HALF_ANGLE := 0.17      # radians
+const UPGRADED_HALF_ANGLE := 0.27  # after the lamp upgrade: a wider beam
 const TURN_SPEED := 1.8            # radians per second
 
 var lamp_height := 4.9
@@ -13,6 +14,10 @@ var has_aim := false
 var night := 1.0
 ## With real mist (volumetric fog) the beam shows up by itself, so the drawn cone is only used on low graphics.
 var draw_cone := false
+## Has the lamp been upgraded (wider, brighter)?
+var upgraded := false
+var _half_angle := BEAM_HALF_ANGLE
+var _cone: CylinderMesh
 
 var _pivot := Node3D.new()
 var _spot := SpotLight3D.new()
@@ -46,6 +51,7 @@ func _ready() -> void:
 
 	# the visible cone of light: a long, faint, glowing cone
 	var cone := CylinderMesh.new()
+	_cone = cone
 	cone.top_radius = 0.0
 	cone.bottom_radius = BEAM_LENGTH * tan(BEAM_HALF_ANGLE)
 	cone.height = BEAM_LENGTH
@@ -76,7 +82,7 @@ func _process(delta: float) -> void:
 	_angle += clampf(diff, -TURN_SPEED * delta, TURN_SPEED * delta)
 	var target := Vector3(lamp.x + cos(_angle) * 20.0, 0.0, lamp.z + sin(_angle) * 20.0)
 	_pivot.look_at(target, Vector3.UP)
-	_spot.light_energy = 9.0 * night
+	_spot.light_energy = (13.0 if upgraded else 9.0) * night
 	_beam_mat.set_shader_parameter("strength", 0.07 * night)
 	_beam.visible = draw_cone
 
@@ -89,4 +95,12 @@ func lights(x: float, z: float) -> bool:
 	if d.length() > BEAM_LENGTH:
 		return false
 	var a := wrapf(atan2(d.y, d.x) - _angle, -PI, PI)
-	return absf(a) < BEAM_HALF_ANGLE + 0.03
+	return absf(a) < _half_angle + 0.03
+
+## The lamp upgrade (stone, scrap and iron from the day): the beam gets wider and brighter.
+func upgrade() -> void:
+	upgraded = true
+	_half_angle = UPGRADED_HALF_ANGLE
+	_spot.spot_angle = rad_to_deg(_half_angle) + 2.0
+	_cone.bottom_radius = BEAM_LENGTH * tan(_half_angle)
+	_glow.light_energy = 3.0

@@ -142,6 +142,13 @@ static func splash(parent: Node, at: Vector3, power := 1.0) -> void:
 	_burst(parent, Vector3(at.x, 0.2, at.z), int(30 * power), 1.0, 0.35 * power, Vector2(2.5, 5.5) * power, 25, Vector3(0, -12, 0),
 		[Color(1, 1, 1, 0.95), Color(0.85, 0.95, 1, 0.8), Color(0.8, 0.9, 1, 0)], Vector2(1.0, 0.4), 0.0, false, 0.5, tex("circle_05"))
 
+## Chips flying off when chopping or mining (wood, stone, ore), plus a puff of dust.
+static func chips(parent: Node, at: Vector3, color: Color) -> void:
+	_burst(parent, at, 14, 0.7, 0.12, Vector2(2.0, 4.0), 60, Vector3(0, -14, 0),
+		[color, color, Color(color, 0)], Vector2(1.0, 0.6), 0.0, false, 0.2)
+	_burst(parent, at, 6, 1.0, 0.6, Vector2(0.3, 0.8), 80, Vector3(0, 0.3, 0),
+		[Color(0.9, 0.85, 0.75, 0.35), Color(0.9, 0.85, 0.75, 0)], Vector2(0.6, 1.4), 0.0, false, 0.3, tex("smoke_04"))
+
 ## Bubbles and a little smoke while a ship goes down.
 static func sinking(parent: Node, at: Vector3) -> void:
 	_burst(parent, Vector3(at.x, 0.15, at.z), 24, 1.8, 0.25, Vector2(0.4, 1.2), 30, Vector3(0, 0.6, 0),

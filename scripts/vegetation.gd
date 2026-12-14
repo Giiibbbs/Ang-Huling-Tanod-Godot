@@ -144,7 +144,7 @@ func _blocked(x: float, z: float) -> bool:
 	return false
 
 ## Loads a model file and returns all its meshes (leaves get wind), each with its placement inside the file.
-func _parts_from(path: String, sways: bool) -> Array:
+static func _parts_from(path: String, sways: bool) -> Array:
 	var scene: PackedScene = load(path)
 	if scene == null:
 		push_warning("Vegetation: can't load " + path)
@@ -175,18 +175,18 @@ func _parts_from(path: String, sways: bool) -> Array:
 	root.free()
 	return parts
 
-func _all_meshes(n: Node, out: Array = []) -> Array:
+static func _all_meshes(n: Node, out: Array = []) -> Array:
 	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
 		out.append(n)
 	for c in n.get_children():
 		_all_meshes(c, out)
 	return out
 
-func _is_leafy(material_name: String) -> bool:
+static func _is_leafy(material_name: String) -> bool:
 	var n := material_name.to_lower()
 	return n.contains("leaf") or n.contains("leaves") or n.contains("flower") or n.contains("grass") or n.contains("fern") or n.contains("plant")
 
-func _wind_material(original: Material, sway: float) -> Material:
+static func _wind_material(original: Material, sway: float) -> Material:
 	if original is BaseMaterial3D and (original as BaseMaterial3D).albedo_texture != null:
 		var tex: Texture2D = (original as BaseMaterial3D).albedo_texture
 		var m := ShaderMaterial.new()
@@ -206,3 +206,14 @@ func set_small_plant_distance(distance: float) -> void:
 		mmi.visibility_range_end = distance
 		mmi.visibility_range_end_margin = 6.0 if distance > 0.0 else 0.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if distance > 0.0 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+## One model as its own node (not batched), with the same wind and colours as the forest.
+## Used for trees and bamboo the tanod can cut down.
+static func single(path: String, sways := true) -> Node3D:
+	var n := Node3D.new()
+	for part in _parts_from(path, sways):
+		var mi := MeshInstance3D.new()
+		mi.mesh = part.mesh
+		mi.transform = part.offset
+		n.add_child(mi)
+	return n

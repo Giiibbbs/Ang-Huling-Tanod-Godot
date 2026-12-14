@@ -1,10 +1,13 @@
 class_name Radio
-extends Node3D
+extends Interactable
 ## The radio: proof to the world that someone is still holding on.
 ## Raiders try to wreck it. If it goes silent, the night is lost.
+## Hold F next to it to repair it with scrap from the stockpile (+20 each).
 
 signal destroyed
 const MAX_HP := 100.0
+const REPAIR := 20.0
+const REPAIR_COST := {"scrap": 1}
 
 var hp := MAX_HP
 var _light := OmniLight3D.new()
@@ -48,3 +51,24 @@ func _process(delta: float) -> void:
 	var on := 0.5 + 0.5 * sin(_time * TAU * speed)
 	_bulb.emission_energy_multiplier = 1.0 + on * 4.0
 	_light.light_energy = 0.3 + on * 0.8
+
+func prompt(game) -> String:
+	if _dead or hp >= MAX_HP:
+		return ""
+	return "Repair the radio (%s: +%d)" % [game.cost_text(REPAIR_COST), int(REPAIR)]
+
+func blocked(game) -> String:
+	if not game.can_afford(REPAIR_COST):
+		return "Repairs need scrap in the stockpile"
+	return ""
+
+func work_time(_game) -> float:
+	return 2.0
+
+func finish(game) -> void:
+	if game.spend(REPAIR_COST):
+		hp = minf(MAX_HP, hp + REPAIR)
+		game.float_text(global_position + Vector3(0, 2.0, 0), "Radio repaired +%d" % int(REPAIR), Color("#c8ffb0"))
+
+func focus() -> Vector3:
+	return global_position + Vector3(0, 0.9, 0)

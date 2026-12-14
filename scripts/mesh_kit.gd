@@ -159,3 +159,22 @@ static func rock(parent: Node3D, radius: float, material: Material, pos := Vecto
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
+
+## Kenney's wood colours look pinkish next to the other packs: repaint them a warm brown.
+## Any material whose name contains a key of `colors` gets that colour instead.
+static func repaint(node: Node, colors: Dictionary) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh:
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if m == null:
+				continue
+			var n := m.resource_name.to_lower()
+			for key in colors:
+				if n.contains(key):
+					mi.set_surface_override_material(i, mat(colors[key]))
+					break
+	for c in node.get_children():
+		repaint(c, colors)
+
+const WOOD_COLORS := {"woodinner": "#d9b98a", "woodbark": "#7a5638", "wood": "#8a6a44"}

@@ -1,24 +1,37 @@
 extends Node3D
-## Ang Huling Tanod, Godot remake, v0.9: Night 1 is playable.
-## Day: collect driftwood and scrap (F), build torches, barricades and a watchtower (1, 2, 3).
-## Night: Kordan ships come to the dock; raiders who land walk to the radio. Protect it until dawn.
+## Ang Huling Tanod, Godot remake, v1.0: the day.
+## Day: take the tools from the hut, then cut bamboo and trees (wood), break stone on the mountain (bato),
+##   mine iron ore in the cave (bakal), search the wreck and the crates that wash ashore (scrap).
+##   You carry 6 things at a time: bring them to the stockpile by the hut. Building uses the stockpile.
+##   Scout from the lighthouse or the mountain top to see which beach the ships will land on tonight.
+## Night: Kordan ships come to that beach; raiders who land walk to the radio. Protect it until dawn.
+##   Repair the radio with scrap (F). Upgrade the lighthouse lamp with stone, scrap and iron.
 ## Everything is built from code here so it is easy to read top to bottom.
 ## Controls: WASD walk, Q / E turn the camera, mouse wheel zooms, the mouse aims the lighthouse,
-## click a lit enemy to shoot, F collect, 1/2/3 build, N start the night early, R restart,
+## click a lit enemy to shoot, F use / hold F to work, 1/2/3 build, N start the night early, R restart,
 ## G graphics quality (Low / Medium / High, saved).
 
 const WATER_LEVEL := 0.12
 const BEACHES := [Vector2(23, 21), Vector2(-20, 24), Vector2(-37, -2.4), Vector2(43, -2.6)]   # the four beaches where boats try to land
+const BEACH_NAMES := ["south beach", "wreck beach (south-west)", "west beach", "east beach, at the dock"]
+const DOCK_BEACH := 3
 const SHOOT_RANGE := 18.0
 const RELOAD := 1.0                       # seconds between crossbow shots
 
 # ---- the night-1 rules
 enum Phase { DAY, DUSK, NIGHT, DAWN, LOST }
-const DAY_LENGTH := 150.0                 # seconds of daylight to prepare
+const DAY_LENGTH := 210.0                 # seconds of daylight to prepare
 const DUSK_LENGTH := 4.0
 const NIGHT_LENGTH := 150.0               # seconds until dawn
 const NIGHT1_SHIPS := [6.0, 22.0, 40.0, 58.0, 78.0, 98.0, 118.0]   # when each ship sets out (seconds into the night)
 const RAIDERS_PER_SHIP := 3
+
+# ---- the day: gathering
+const CARRY_LIMIT := 6                    # things the tanod can hold before going back to the stockpile
+const RESOURCE_KINDS := ["wood", "stone", "scrap", "iron"]
+const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "iron": "iron"}
+const CRATE_EVERY := Vector2(18.0, 30.0)  # seconds between crates washing ashore (by day)
+const MAX_CRATES := 3
 
 var hf: HeightField
 var rng := RandomNumberGenerator.new()
@@ -34,8 +47,23 @@ var landed_count := 0
 var phase := Phase.DAY
 var phase_time := 0.0
 var _ships_sent := 0
-var wood := 1
-var scrap := 0
+## What is in the stockpile (building and repairs use this) and what is in the tanod's hands.
+var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0}
+var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0}
+var tools := {}                     # "axe", "pickaxe" once taken from the hut
+var scouted := false                # has he seen where tonight's ships will land?
+var tonight_beach := DOCK_BEACH     # index into BEACHES, picked at random each game
+var luck := RandomNumberGenerator.new()   # for things that change each game (the world itself stays the same)
+var interactables: Array = []      # everything F can be used on (Interactable)
+var stockpile: Stockpile
+var _target: Interactable           # what F would use right now
+var _work_target: Interactable
+var _work_progress := 0.0
+var _prompt := Label.new()
+var _work_bar := ProgressBar.new()
+var _crate_timer := 10.0
+var _landing_marker: Node3D
+var _summit := Vector3.ZERO
 var radio: Radio
 var paths: IslandPaths
 var raiders: Array[Raider] = []
@@ -43,7 +71,6 @@ var raiders_stopped := 0
 var torches: Array[TorchPost] = []
 var barricades: Array = []
 var towers: Array[Watchtower] = []
-var salvage: Array[Salvage] = []
 var _reload := 0.0
 var _build_kind := ""
 var _ghost: Node3D
@@ -77,6 +104,8 @@ var _dock_end := Vector2.INF           # ships heading for the east beach tie up
 
 func _ready() -> void:
 	rng.seed = 7
+	luck.randomize()
+	tonight_beach = luck.randi() % BEACHES.size()
 	_setup_input()
 	hf = HeightField.new()
 	_build_world_light()
@@ -86,7 +115,7 @@ func _ready() -> void:
 	_build_tanod_and_camera()
 	_build_screen_effects()
 	_load_settings()
-	_show_message("DAY 1\nGather driftwood and scrap (F), and build your defences (1, 2, 3).\nThe Kordan come at dusk. Protect the radio.", 7.0)
+	_show_message("DAY 1\nTake the tools from the hut, gather what you can (F), and build your defences (1, 2, 3).\nScout from the lighthouse or the mountain top. The Kordan come at dusk. Protect the radio.", 8.0)
 
 # ---------------------------------------------------------------- setup
 
@@ -203,8 +232,22 @@ func _build_props() -> void:
 	radio.position = hf.nearest_spot(post.x - 2.0, post.z - 1.4, 0.5, 5.0)
 	add_child(radio)
 	radio.destroyed.connect(_lose)
+	interactables.append(radio)
+	# the stockpile in front of the hut, and the tool rack beside it
+	stockpile = Stockpile.new()
+	stockpile.position = hf.nearest_spot(post.x + 0.6, post.z + 3.2, 0.5, 5.0)
+	add_child(stockpile)
+	var rack := ToolRack.new()
+	rack.position = hf.nearest_spot(post.x + 2.3, post.z - 0.4, 0.5, 5.0)
+	rack.rotation.y = -0.6
+	_add_interactable(rack)
+	# walking routes for raiders (also used to check that things are reachable)
+	paths = IslandPaths.new(hf)
+	paths.add_deck(Vector3(_dock_end.x, 0, _dock_end.y), _dock_start, WATER_LEVEL + 0.55)
 	_place_salvage(wreck)
-	var keep_clear := [lighthouse.position, post, lapu_spot, dock_start, wreck, radio.position]
+	var keep_clear := [lighthouse.position, post, lapu_spot, dock_start, wreck, radio.position, stockpile.position, rack.position]
+	keep_clear.append_array(_place_scout_points(post))
+	keep_clear.append_array(_place_resources(post))
 	# trees, palms, bushes, flowers and rocks from the model packs in assets/
 	_vegetation = Vegetation.new()
 	_vegetation.name = "Vegetation"
@@ -213,9 +256,6 @@ func _build_props() -> void:
 
 	# grass, kept off paths around the buildings
 	_grass = TerrainBuilder.build_grass(hf, rng, 45000, keep_clear)
-	# walking routes for raiders, including the dock deck
-	paths = IslandPaths.new(hf)
-	paths.add_deck(Vector3(_dock_end.x, 0, _dock_end.y), _dock_start, WATER_LEVEL + 0.55)
 	add_child(_grass)
 	_build_fireflies()
 
@@ -486,8 +526,42 @@ func _build_screen_effects() -> void:
 	_msg.add_theme_constant_override("shadow_offset_x", 3)
 	_msg.add_theme_constant_override("shadow_offset_y", 3)
 	hud_layer.add_child(_msg)
+	# what F does here, bottom middle, above the build bar, with a bar that fills while you work
+	_prompt.anchor_left = 0.5
+	_prompt.anchor_right = 0.5
+	_prompt.anchor_top = 1.0
+	_prompt.anchor_bottom = 1.0
+	_prompt.offset_left = -500
+	_prompt.offset_right = 500
+	_prompt.offset_top = -210
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.add_theme_font_size_override("font_size", 26)
+	_prompt.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	_prompt.add_theme_constant_override("shadow_offset_x", 2)
+	_prompt.add_theme_constant_override("shadow_offset_y", 2)
+	_prompt.visible = false
+	hud_layer.add_child(_prompt)
+	_work_bar.anchor_left = 0.5
+	_work_bar.anchor_right = 0.5
+	_work_bar.anchor_top = 1.0
+	_work_bar.anchor_bottom = 1.0
+	_work_bar.offset_left = -140
+	_work_bar.offset_right = 140
+	_work_bar.offset_top = -132
+	_work_bar.offset_bottom = -120
+	_work_bar.show_percentage = false
+	var wfill := StyleBoxFlat.new()
+	wfill.bg_color = Color("#ffd37a")
+	wfill.set_corner_radius_all(6)
+	var wback := StyleBoxFlat.new()
+	wback.bg_color = Color(0, 0, 0, 0.5)
+	wback.set_corner_radius_all(6)
+	_work_bar.add_theme_stylebox_override("fill", wfill)
+	_work_bar.add_theme_stylebox_override("background", wback)
+	_work_bar.visible = false
+	hud_layer.add_child(_work_bar)
 	var help := Label.new()
-	help.text = "WASD walk    Q/E turn    wheel zoom    click a lit enemy to shoot    F collect    G graphics"
+	help.text = "WASD walk    Q/E turn    wheel zoom    click a lit enemy to shoot    F use (hold to work)    G graphics"
 	help.add_theme_font_size_override("font_size", 20)
 	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
@@ -528,7 +602,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("cancel"):
 		_cancel_build()
 	elif event.is_action_pressed("collect"):
-		_collect()
+		_use()
 	elif event.is_action_pressed("start_night"):
 		if phase == Phase.DAY:
 			_begin_dusk()
@@ -540,10 +614,14 @@ func _process(delta: float) -> void:
 	night = move_toward(night, night_goal, delta * 0.3)   # about 3 seconds through sunset or sunrise
 	RenderingServer.global_shader_parameter_set("player_pos", tanod.global_position)
 
-	# walk relative to the camera
+	# walk relative to the camera, or keep working while F is held
 	var input := Input.get_vector("move_left", "move_right", "move_down", "move_up")
-	var axes := rig.ground_axes()
-	tanod.walk(axes[0] * input.y + axes[1] * input.x, delta)
+	_target = _find_target()
+	if not _work(input, delta):
+		var axes := rig.ground_axes()
+		tanod.walk(axes[0] * input.y + axes[1] * input.x, delta)
+	_drop_off()
+	_update_crates(delta)
 
 	# the lighthouse follows the mouse
 	var aim = _mouse_ground()
@@ -662,24 +740,6 @@ func fire_bolt(from: Vector3, target: Node3D) -> void:
 	Fx.bolt(self, from, to, func() -> void:
 		if is_instance_valid(target):
 			target.hit())
-
-func _spawn_boat() -> void:
-	var beach: Vector2 = BEACHES[rng.randi() % BEACHES.size()]
-	var out := atan2(beach.y, beach.x) + rng.randf_range(-0.3, 0.3)   # come in from the open sea
-	var b := Boat.new()
-	b.hf = hf
-	b.position = Vector3(beach.x + cos(out) * 34.0, Boat.WATER_Y, beach.y + sin(out) * 34.0)
-	add_child(b)
-	if beach == BEACHES[3] and _dock_end != Vector2.INF:
-		# the east beach has the dock: sail to its end
-		b.position = Vector3(_dock_end.x + cos(out) * 34.0, Boat.WATER_Y, _dock_end.y + sin(out) * 34.0)
-		b.dock_end = _dock_end
-		b.aim_at(_dock_end)
-	else:
-		b.aim_at(beach)
-	b.landed.connect(_on_boat_landed)
-	b.sunk.connect(_on_boat_sunk)
-	boats.append(b)
 
 func _on_boat_landed(b: Boat) -> void:
 	landed_count += 1
@@ -806,9 +866,12 @@ func _update_phase(delta: float) -> void:
 				phase_time = 0.0
 				_ships_sent = 0
 				_show_message("NIGHT 1\nAim the lighthouse with the mouse. Shoot what the light finds.", 4.0)
+				if _landing_marker:
+					_landing_marker.queue_free()
+					_landing_marker = null
 		Phase.NIGHT:
 			while _ships_sent < NIGHT1_SHIPS.size() and phase_time >= NIGHT1_SHIPS[_ships_sent]:
-				_spawn_ship_to_dock()
+				_spawn_ship(tonight_beach)
 				_ships_sent += 1
 			if phase_time >= NIGHT_LENGTH and _ships_sent >= NIGHT1_SHIPS.size() and _enemies().is_empty():
 				_win()
@@ -818,17 +881,22 @@ func _begin_dusk() -> void:
 	phase_time = 0.0
 	night_goal = 1.0
 	_cancel_build()
-	_show_message("Dusk falls.\nThe Kordan are coming. Protect the radio!", 4.0)
+	if scouted:
+		_show_message("Dusk falls.\nThe Kordan are coming to the %s. Protect the radio!" % BEACH_NAMES[tonight_beach], 4.0)
+	else:
+		_show_message("Dusk falls.\nThe Kordan are coming, and you don't know where. Watch the sea!", 4.0)
 
-## Night 1 is the first night: every ship heads for the dock.
-func _spawn_ship_to_dock() -> void:
-	var out := atan2(_dock_end.y, _dock_end.x) + rng.randf_range(-0.35, 0.35)
+## Night 1: every ship heads for tonight's beach (the one you can scout by day).
+func _spawn_ship(beach_index: int) -> void:
+	var goal: Vector2 = _dock_end if beach_index == DOCK_BEACH else BEACHES[beach_index]
+	var out := atan2(goal.y, goal.x) + luck.randf_range(-0.35, 0.35)   # come in from the open sea
 	var b := Boat.new()
 	b.hf = hf
-	b.position = Vector3(_dock_end.x + cos(out) * 34.0, Boat.WATER_Y, _dock_end.y + sin(out) * 34.0)
+	b.position = Vector3(goal.x + cos(out) * 34.0, Boat.WATER_Y, goal.y + sin(out) * 34.0)
 	add_child(b)
-	b.dock_end = _dock_end
-	b.aim_at(_dock_end)
+	if beach_index == DOCK_BEACH:
+		b.dock_end = _dock_end
+	b.aim_at(goal)
 	b.landed.connect(_on_boat_landed)
 	b.sunk.connect(_on_boat_sunk)
 	boats.append(b)
@@ -850,7 +918,8 @@ func _show_message(text: String, seconds: float) -> void:
 func _update_hud() -> void:
 	match phase:
 		Phase.DAY:
-			_hud.text = "DAY 1     Dusk in %s     (N: start the night now)" % _clock(DAY_LENGTH - phase_time)
+			var land: String = ("Landing: " + BEACH_NAMES[tonight_beach]) if scouted else "Landing: ? (scout it)"
+			_hud.text = "DAY 1     Dusk in %s     %s" % [_clock(DAY_LENGTH - phase_time), land]
 		Phase.DUSK:
 			_hud.text = "DUSK"
 		Phase.NIGHT:
@@ -863,7 +932,23 @@ func _update_hud() -> void:
 		Phase.LOST:
 			_hud.text = "NIGHT 1"
 	var bow := "ready" if _reload <= 0.0 else "reloading"
-	_res_label.text = "Wood %d     Scrap %d          Sunk %d     Raiders stopped %d     Crossbow: %s" % [wood, scrap, sunk_count, raiders_stopped, bow]
+	var pile := []
+	for k in RESOURCE_KINDS:
+		pile.append("%s %d" % [str(RESOURCE_NAMES[k]).capitalize(), stock[k]])
+	var hands := []
+	for k in RESOURCE_KINDS:
+		if carry[k] > 0:
+			hands.append("%d %s" % [carry[k], RESOURCE_NAMES[k]])
+	var tool_list := []
+	if has_tool("axe"):
+		tool_list.append("palakol")
+	if has_tool("pickaxe"):
+		tool_list.append("piko")
+	var line1 := "Stockpile:  %s" % "    ".join(pile)
+	var line2 := "In hands: %s  (%d/%d)     Tools: %s" % [", ".join(hands) if not hands.is_empty() else "nothing", carried(), CARRY_LIMIT, ", ".join(tool_list) if not tool_list.is_empty() else "none (they're at the hut)"]
+	var line3 := "Sunk %d     Raiders stopped %d     Crossbow: %s" % [sunk_count, raiders_stopped, bow]
+	_res_label.text = line1 + "\n" + line2 + ("\n" + line3 if phase != Phase.DAY else "")
+	_update_prompt()
 	_radio_bar.value = radio.hp
 	if _build_kind != "":
 		var k: Dictionary = Structures.KINDS[_build_kind]
@@ -873,10 +958,9 @@ func _update_hud() -> void:
 		var n := 1
 		for kind in ["torch", "barricade", "tower"]:
 			var k: Dictionary = Structures.KINDS[kind]
-			var cost := "%d wood" % k.wood + (", %d scrap" % k.scrap if k.scrap > 0 else "")
-			parts.append("[%d] %s  (%s)" % [n, k.name, cost])
+			parts.append("[%d] %s  (%s)" % [n, k.name, cost_text(k.cost)])
 			n += 1
-		_build_label.text = "     ".join(parts)
+		_build_label.text = "     ".join(parts) + "     (from the stockpile)"
 
 func _clock(seconds: float) -> String:
 	var s := maxi(0, ceili(seconds))
@@ -896,48 +980,348 @@ func _mouse_ground():
 			return Vector3(p.x, g, p.z)
 	return null
 
-# ---------------------------------------------------------------- collecting
+# ---------------------------------------------------------------- the day: gathering, carrying, scouting
 
+func _add_interactable(thing: Interactable) -> void:
+	add_child(thing)
+	interactables.append(thing)
+
+## The shipwreck (scrap, three searches) and driftwood on every beach (two piles each).
 func _place_salvage(wreck_spot: Vector3) -> void:
 	var w := Salvage.new()
 	w.kind = "scrap"
-	w.amount = 2
-	w.uses = 2
+	w.uses = 3
+	w.contents = {"scrap": 1}
 	w.position = wreck_spot
-	add_child(w)
-	salvage.append(w)
-	# driftwood on every beach (two piles each)
+	_add_interactable(w)
 	for beach in BEACHES:
 		for k in 2:
 			var d := Salvage.new()
 			d.kind = "wood"
-			d.amount = 1
+			d.contents = {"wood": 1}
 			d.position = hf.nearest_spot(beach.x + rng.randf_range(-5, 5), beach.y + rng.randf_range(-4, 4), 0.25, 1.0)
 			d.rotation.y = rng.randf() * TAU
-			add_child(d)
-			salvage.append(d)
+			_add_interactable(d)
 
-func _collect() -> void:
-	var best: Salvage = null
-	var best_d := 2.4
-	for sv in salvage:
-		if not is_instance_valid(sv) or sv.uses <= 0:
+## Can you walk from `from` to `to`? (Uses the raiders' path finder, which is a little stricter than walking.)
+func _reachable(from: Vector3, to: Vector3) -> bool:
+	var r := paths.route(from, to)
+	if r.is_empty():
+		return false
+	var end := r[r.size() - 1]
+	return Vector2(end.x - to.x, end.z - to.z).length() < 1.6
+
+## Two places to scout from: the lighthouse door, and a cairn on the highest spot you can walk to.
+## Returns their spots, so plants don't grow on them.
+func _place_scout_points(post: Vector3) -> Array:
+	var lh := ScoutPoint.new()
+	lh.lighthouse = lighthouse
+	lh.position = lighthouse.position
+	for k in 12:
+		var a := k * TAU / 12.0 + PI / 2.0
+		var p := hf.nearest_spot(lighthouse.position.x + cos(a) * 1.6, lighthouse.position.z + sin(a) * 1.6, 0.4, 12.0)
+		if hf.slope(p.x, p.z) < 0.9 and _reachable(post, p):
+			lh.position = p
+			break
+	_add_interactable(lh)
+	_summit = _find_summit(post)
+	var cairn := ScoutPoint.new()
+	cairn.position = _summit
+	_add_interactable(cairn)
+	return [lh.position, _summit]
+
+## The highest spot on the mountain that you can walk up to.
+func _find_summit(post: Vector3) -> Vector3:
+	var spots: Array = []
+	var x := HeightField.MIN_X + 2.0
+	while x < HeightField.MIN_X + HeightField.SIZE_X - 2.0:
+		var z := HeightField.MIN_Z + 2.0
+		while z < HeightField.MIN_Z + HeightField.SIZE_Z - 2.0:
+			var h := hf.at(x, z)
+			if h > 6.0 and hf.slope(x, z) < 0.6:
+				spots.append(Vector3(x, h, z))
+			z += 1.0
+		x += 1.0
+	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.y > b.y)
+	for k in mini(spots.size(), 60):
+		if _reachable(post, spots[k]):
+			return spots[k]
+	return post
+
+## Bamboo, trees to chop, boulders to break, and the iron-ore cave. Returns their spots.
+func _place_resources(post: Vector3) -> Array:
+	var spots: Array = []
+	_scatter_resources("bamboo", 14, func(x: float, z: float, h: float) -> bool:
+		return h > 0.7 and h < 3.0 and hf.slope(x, z) < 0.4 and hf.beach_at(x, z) < 0.2, post, spots)
+	_scatter_resources("tree", 16, func(x: float, z: float, h: float) -> bool:
+		return h > 1.0 and h < 5.0 and hf.slope(x, z) < 0.45 and hf.beach_at(x, z) < 0.15, post, spots)
+	_scatter_resources("stone", 10, func(x: float, z: float, h: float) -> bool:
+		return h > 2.5 and h < 8.0 and hf.slope(x, z) > 0.25 and hf.slope(x, z) < 0.85, post, spots)
+	spots.append(_place_ore_cave(post, spots))
+	return spots
+
+func _scatter_resources(kind: String, count: int, grows_here: Callable, post: Vector3, spots: Array) -> void:
+	var placed := 0
+	var tries := 0
+	var busy := [post, lighthouse.position, radio.position, stockpile.position, _summit]
+	while placed < count and tries < count * 80:
+		tries += 1
+		var x := rng.randf_range(HeightField.MIN_X + 4, HeightField.MIN_X + HeightField.SIZE_X - 4)
+		var z := rng.randf_range(HeightField.MIN_Z + 4, HeightField.MIN_Z + HeightField.SIZE_Z - 4)
+		var h := hf.at(x, z)
+		if not grows_here.call(x, z, h):
 			continue
-		var d := Vector2(sv.position.x - tanod.position.x, sv.position.z - tanod.position.z).length()
-		if d < best_d:
-			best = sv
-			best_d = d
-	if best == null:
-		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "Nothing to collect here", Color(1, 1, 1, 0.8))
+		var p := Vector3(x, h, z)
+		if _too_close(p, spots, 5.0) or _too_close(p, busy, 6.0) or not _reachable(post, p):
+			continue
+		var r := ResourceNode.new()
+		r.kind = kind
+		r.variant = placed
+		r.position = Vector3(x, h - 0.05, z)
+		r.rotation.y = rng.randf() * TAU
+		_add_interactable(r)
+		spots.append(p)
+		placed += 1
+
+## A small cave in the mountainside with iron ore (bakal) at its mouth. Needs the pickaxe.
+func _place_ore_cave(post: Vector3, spots: Array) -> Vector3:
+	var at := Vector3.INF
+	for t in 600:
+		var x := rng.randf_range(HeightField.MIN_X + 4, HeightField.MIN_X + HeightField.SIZE_X - 4)
+		var z := rng.randf_range(HeightField.MIN_Z + 4, HeightField.MIN_Z + HeightField.SIZE_Z - 4)
+		var h := hf.at(x, z)
+		if h < 4.0 or h > 9.0 or hf.slope(x, z) < 0.35 or hf.slope(x, z) > 0.9:
+			continue
+		# on the south side of the mountain, so the default camera (looking north) can see it
+		var uphill_z := hf.at(x, z + 1) - hf.at(x, z - 1)
+		if uphill_z > -0.4:
+			continue
+		var p := Vector3(x, h, z)
+		if _too_close(p, spots, 5.0) or _too_close(p, [_summit], 6.0) or not _reachable(post, p):
+			continue
+		at = p
+		break
+	if at == Vector3.INF:
+		at = hf.nearest_spot(_summit.x + 4.0, _summit.z + 4.0, 3.0, 12.0)
+	# which way is uphill: the cave goes into the hill, its mouth faces downhill
+	var up := Vector2(hf.at(at.x + 1, at.z) - hf.at(at.x - 1, at.z), hf.at(at.x, at.z + 1) - hf.at(at.x, at.z - 1)).normalized()
+	var cave := Node3D.new()
+	cave.position = Vector3(at.x + up.x * 1.1, hf.at(at.x + up.x * 1.1, at.z + up.y * 1.1) - 0.2, at.z + up.y * 1.1)
+	cave.rotation.y = atan2(-up.x, -up.y)
+	add_child(cave)
+	var dark := MeshKit.mat("#5d5952")
+	MeshKit.rock(cave, 1.0, dark, Vector3(-1.1, 0.6, 0)).rotation.y = 0.4
+	MeshKit.rock(cave, 0.95, dark, Vector3(1.1, 0.6, 0)).rotation.y = 1.9
+	MeshKit.rock(cave, 1.25, dark, Vector3(0, 1.75, -0.2)).rotation.y = 0.9
+	MeshKit.rock(cave, 1.5, dark, Vector3(0, 0.9, -1.2))
+	MeshKit.box(cave, Vector3(1.0, 1.2, 0.3), MeshKit.mat("#0d0c0b", "", true), Vector3(0, 0.6, -0.15))   # the dark opening
+	var ore := ResourceNode.new()
+	ore.kind = "ore"
+	ore.position = Vector3(at.x - up.x * 0.3, hf.at(at.x - up.x * 0.3, at.z - up.y * 0.3) - 0.05, at.z - up.y * 0.3)
+	_add_interactable(ore)
+	return at
+
+## What F would use right now: the closest thing in reach that has something to do.
+func _find_target() -> Interactable:
+	var best: Interactable = null
+	var best_d := INF
+	if interactables.any(func(t) -> bool: return not is_instance_valid(t)):
+		interactables = interactables.filter(func(t) -> bool: return is_instance_valid(t))
+	for thing in interactables:
+		var d := Vector2(thing.global_position.x - tanod.position.x, thing.global_position.z - tanod.position.z).length()
+		if d > thing.reach or d >= best_d:
+			continue
+		if thing.prompt(self) == "":
+			continue
+		best = thing
+		best_d = d
+	return best
+
+## F pressed: instant things happen now; for the rest, holding F does the work (see _work).
+func _use() -> void:
+	if _target == null:
+		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "Nothing to use here", Color(1, 1, 1, 0.8))
 		return
-	var got := best.take()
-	tanod.pick_up()
-	if best.kind == "wood":
-		wood += got
-		_float_text(best.global_position + Vector3(0, 1.2, 0), "+%d wood" % got, Color("#ffd89a"))
+	var why := _target.blocked(self)
+	if why != "":
+		_float_text(tanod.global_position + Vector3(0, 2.2, 0), why, Color("#ffb0a0"))
+		return
+	if _target.work_time(self) <= 0.0:
+		tanod.pick_up()
+		_target.finish(self)
+
+## Holding F next to something: the bar fills, and when it's full the work is done (and starts again
+## if you keep holding). Moving cancels. Returns true while working (so the tanod doesn't walk).
+func _work(input: Vector2, delta: float) -> bool:
+	var t := _target
+	var holding := Input.is_action_pressed("collect") and input.length() < 0.1 and t != null and phase != Phase.LOST
+	if holding and (t.work_time(self) <= 0.0 or t.blocked(self) != ""):
+		holding = false
+	if not holding:
+		_work_target = null
+		_work_progress = 0.0
+		tanod.stop_work()
+		return false
+	if t != _work_target:
+		_work_target = t
+		_work_progress = 0.0
+	_work_progress += delta
+	tanod.work(t.focus(), t.tool_name(self), t.motion(), delta)
+	if _work_progress >= t.work_time(self):
+		_work_progress = 0.0
+		t.finish(self)
+	return true
+
+## Walking up to the stockpile drops everything in your hands onto it.
+func _drop_off() -> void:
+	if carried() == 0 or stockpile == null:
+		return
+	if Vector2(stockpile.position.x - tanod.position.x, stockpile.position.z - tanod.position.z).length() > Stockpile.RADIUS:
+		return
+	var parts := []
+	for k in RESOURCE_KINDS:
+		if carry[k] > 0:
+			stock[k] += carry[k]
+			parts.append("+%d %s" % [carry[k], RESOURCE_NAMES[k]])
+			carry[k] = 0
+	stockpile.show_stock(stock)
+	_float_text(stockpile.global_position + Vector3(0, 1.6, 0), "  ".join(parts) + " stored", Color("#c8ffb0"))
+
+## By day, crates from lost ships float in to a random beach every half minute or so.
+func _update_crates(delta: float) -> void:
+	if phase != Phase.DAY:
+		return
+	_crate_timer -= delta
+	if _crate_timer > 0.0:
+		return
+	_crate_timer = luck.randf_range(CRATE_EVERY.x, CRATE_EVERY.y)
+	var waiting := 0
+	for thing in interactables:
+		if is_instance_valid(thing) and thing is Salvage and (thing as Salvage).kind == "crate" and (thing as Salvage).uses > 0:
+			waiting += 1
+	if waiting >= MAX_CRATES:
+		return
+	var beach: Vector2 = BEACHES[luck.randi() % BEACHES.size()]
+	var out := beach.normalized()
+	var along := Vector2(-out.y, out.x) * luck.randf_range(-5.0, 5.0)
+	var edge := _water_edge(beach + along)
+	var shore := hf.nearest_spot(edge.x - out.x * 0.8, edge.y - out.y * 0.8, 0.15, 0.8)
+	var c := Salvage.new()
+	c.kind = "crate"
+	c.contents = _crate_contents()
+	c.shore = shore
+	c.position = Vector3(shore.x + out.x * 14.0, WATER_LEVEL - 0.1, shore.z + out.y * 14.0)
+	c.rotation.y = luck.randf() * TAU
+	_add_interactable(c)
+
+func _crate_contents() -> Dictionary:
+	var roll := luck.randf()
+	if roll < 0.35:
+		return {"wood": 2}
+	if roll < 0.65:
+		return {"scrap": 1}
+	if roll < 0.88:
+		return {"scrap": 1, "wood": 1}
+	return {"iron": 1}
+
+## The prompt at the bottom of the screen ("[F] Cut bamboo (hold)") and the work bar.
+func _update_prompt() -> void:
+	if _target == null or _build_kind != "":
+		_prompt.visible = false
+		_work_bar.visible = false
+		return
+	_prompt.visible = true
+	var why := _target.blocked(self)
+	if why != "":
+		_prompt.text = "[F] %s\n%s" % [_target.prompt(self), why]
+		_prompt.modulate = Color("#ffb0a0")
 	else:
-		scrap += got
-		_float_text(best.global_position + Vector3(0, 1.2, 0), "+%d scrap%s" % [got, "" if best.uses > 0 else " (the wreck is picked clean)"], Color("#cfe3ff"))
+		_prompt.text = "[F] %s%s" % [_target.prompt(self), "  (hold)" if _target.work_time(self) > 0.0 else ""]
+		_prompt.modulate = Color.WHITE
+	_work_bar.visible = _work_target != null
+	if _work_target:
+		_work_bar.value = _work_progress / maxf(0.01, _work_target.work_time(self)) * 100.0
+
+## Seen from the lighthouse or the mountain top: where tonight's ships are gathering.
+func scout() -> void:
+	scouted = true
+	_show_message("From up here you see dark sails gathering off the %s.\nThat's where they'll land tonight. Build your defences there." % BEACH_NAMES[tonight_beach], 7.0)
+	var goal: Vector2 = _dock_end if tonight_beach == DOCK_BEACH else BEACHES[tonight_beach]
+	var spot := hf.nearest_spot(goal.x, goal.y, 0.2, 1.5)
+	if tonight_beach == DOCK_BEACH:
+		spot = Vector3(_dock_start.x, hf.at(_dock_start.x, _dock_start.z), _dock_start.z)
+	# a tall red light over the beach, seen from anywhere on the island
+	_landing_marker = Node3D.new()
+	_landing_marker.position = spot
+	add_child(_landing_marker)
+	var pillar := MeshKit.cylinder(_landing_marker, 0.12, 0.12, 30.0, 8, MeshKit.glow("#ff3b30", 2.5), Vector3(0, 15.0, 0))
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pillar.transparency = 0.55
+	var l := Label3D.new()
+	l.text = "KORDAN LANDING"
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.font_size = 64
+	l.outline_size = 12
+	l.modulate = Color("#ff8a7a")
+	l.pixel_size = 0.012
+	l.position = Vector3(0, 3.0, 0)
+	_landing_marker.add_child(l)
+
+# ---- small helpers the island's things call (tools, hands, stockpile)
+
+func has_tool(t: String) -> bool:
+	return t == "" or tools.has(t)
+
+func give_tool(t: String) -> void:
+	tools[t] = true
+	_float_text(tanod.global_position + Vector3(0, 2.4, 0), "Got the %s" % ResourceNode.TOOL_NAMES[t], Color("#fff1b0"))
+
+## How many things the tanod is holding.
+func carried() -> int:
+	var n := 0
+	for k in carry:
+		n += carry[k]
+	return n
+
+## How many more he can hold.
+func room() -> int:
+	return CARRY_LIMIT - carried()
+
+func carry_add(kind: String, n: int) -> void:
+	carry[kind] += n
+	var colors := {"wood": Color("#ffd89a"), "stone": Color("#e6e2da"), "scrap": Color("#cfe3ff"), "iron": Color("#ffb48a")}
+	_float_text(tanod.global_position + Vector3(0, 2.2, 0), "+%d %s" % [n, RESOURCE_NAMES[kind]], colors[kind])
+	if room() <= 0:
+		_float_text(tanod.global_position + Vector3(0, 3.0, 0), "Hands full: back to the stockpile", Color("#fff1b0"))
+
+func can_afford(cost: Dictionary) -> bool:
+	for k in cost:
+		if stock.get(k, 0) < cost[k]:
+			return false
+	return true
+
+## Takes a cost out of the stockpile. Returns false (and takes nothing) if there isn't enough.
+func spend(cost: Dictionary) -> bool:
+	if not can_afford(cost):
+		return false
+	for k in cost:
+		stock[k] -= cost[k]
+	stockpile.show_stock(stock)
+	return true
+
+## "4 wood, 1 stone, 1 scrap"
+func cost_text(cost: Dictionary) -> String:
+	var parts := []
+	for k in RESOURCE_KINDS:
+		if cost.has(k):
+			parts.append("%d %s" % [cost[k], RESOURCE_NAMES[k]])
+	return ", ".join(parts)
+
+func float_text(at: Vector3, text: String, color: Color) -> void:
+	_float_text(at, text, color)
+
+func chips(at: Vector3, color: Color) -> void:
+	Fx.chips(self, at, color)
 
 ## A little text that floats up and fades (for +2 wood and such).
 func _float_text(at: Vector3, text: String, color: Color) -> void:
@@ -963,8 +1347,8 @@ func _select_build(kind: String) -> void:
 	if phase == Phase.DAWN or phase == Phase.LOST:
 		return
 	var k: Dictionary = Structures.KINDS[kind]
-	if wood < k.wood or scrap < k.scrap:
-		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "%s needs %d wood%s" % [k.name, k.wood, (" and %d scrap" % k.scrap) if k.scrap > 0 else ""], Color("#ffb0a0"))
+	if not can_afford(k.cost):
+		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "%s needs %s in the stockpile" % [k.name, cost_text(k.cost)], Color("#ffb0a0"))
 		return
 	_cancel_build()
 	_build_kind = kind
@@ -1018,7 +1402,7 @@ func _can_build_at(at: Vector3) -> bool:
 		return false
 	if Vector2(at.x - tanod.position.x, at.z - tanod.position.z).length() > 10.0:
 		return false
-	var others: Array = [radio] + torches + barricades + towers
+	var others: Array = [stockpile] + torches + barricades + towers + interactables
 	for o in others:
 		if is_instance_valid(o) and Vector2(at.x - o.position.x, at.z - o.position.z).length() < k.radius + 1.0:
 			return false
@@ -1030,11 +1414,9 @@ func _place_build() -> void:
 		return
 	var kind := _build_kind
 	var k: Dictionary = Structures.KINDS[kind]
-	if wood < k.wood or scrap < k.scrap:
+	if not spend(k.cost):
 		_cancel_build()
 		return
-	wood -= k.wood
-	scrap -= k.scrap
 	var at := _ghost.position
 	var turn := _ghost.rotation.y
 	_cancel_build()
