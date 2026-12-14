@@ -58,6 +58,7 @@ var interactables: Array = []      # everything F can be used on (Interactable)
 var stockpile: Stockpile
 var _target: Interactable           # what F would use right now
 var _work_target: Interactable
+var _auto_work: Interactable        # tapped F once: finish this one piece of work without holding F
 var _work_progress := 0.0
 var _prompt := Label.new()
 var _work_bar := ProgressBar.new()
@@ -1152,12 +1153,17 @@ func _use() -> void:
 	if _target.work_time(self) <= 0.0:
 		tanod.pick_up()
 		_target.finish(self)
+	else:
+		_auto_work = _target      # one tap is enough: he keeps going until this piece of work is done
 
-## Holding F next to something: the bar fills, and when it's full the work is done (and starts again
-## if you keep holding). Moving cancels. Returns true while working (so the tanod doesn't walk).
+## Tap F next to something and the bar fills; when it's full the work is done. Keep F held down and he
+## goes on to the next piece. Moving cancels. Returns true while working (so the tanod doesn't walk).
 func _work(input: Vector2, delta: float) -> bool:
 	var t := _target
-	var holding := Input.is_action_pressed("collect") and input.length() < 0.1 and t != null and phase != Phase.LOST
+	if _auto_work != null and (t != _auto_work or input.length() >= 0.1):
+		_auto_work = null
+	var wants := Input.is_action_pressed("collect") or (_auto_work != null and t == _auto_work)
+	var holding := wants and input.length() < 0.1 and t != null and phase != Phase.LOST
 	if holding and (t.work_time(self) <= 0.0 or t.blocked(self) != ""):
 		holding = false
 	if not holding:
@@ -1173,6 +1179,8 @@ func _work(input: Vector2, delta: float) -> bool:
 	if _work_progress >= t.work_time(self):
 		_work_progress = 0.0
 		t.finish(self)
+		if not Input.is_action_pressed("collect"):
+			_auto_work = null      # a tap does one piece; holding F keeps going
 	return true
 
 ## Walking up to the stockpile drops everything in your hands onto it.
@@ -1239,7 +1247,7 @@ func _update_prompt() -> void:
 		_prompt.text = "[F] %s\n%s" % [_target.prompt(self), why]
 		_prompt.modulate = Color("#ffb0a0")
 	else:
-		_prompt.text = "[F] %s%s" % [_target.prompt(self), "  (hold)" if _target.work_time(self) > 0.0 else ""]
+		_prompt.text = "[F] %s%s" % [_target.prompt(self), "  (hold F to keep going)" if _target.work_time(self) > 0.0 else ""]
 		_prompt.modulate = Color.WHITE
 	_work_bar.visible = _work_target != null
 	if _work_target:
