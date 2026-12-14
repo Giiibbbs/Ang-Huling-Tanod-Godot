@@ -11,6 +11,8 @@ var hf: HeightField
 var rng: RandomNumberGenerator
 var keep_clear: Array = []
 var _taken := {}             # rough grid of used spots, so big things don't overlap
+const TILE := 28.0           # each kind is split into tiles this big, so off-screen tiles aren't drawn
+var small_plants: Array[MultiMeshInstance3D] = []   # flowers, ferns, pebbles: these get a draw distance
 
 ## Fills the island. keep_clear: spots (Vector3) to leave empty, like the lighthouse.
 func populate(height_field: HeightField, random: RandomNumberGenerator, clear: Array) -> void:
@@ -109,20 +111,31 @@ func _scatter(label: String, files: Array, count: int, size: Vector2, grows_here
 		var k := rng.randi() % variants.size()
 		lists[k].append(Transform3D(basis.scaled(Vector3.ONE * s), Vector3(x, h - 0.05, z)))
 		placed += 1
+	var small := label in ["ferns", "flowers", "pebbles", "bushes"]
 	for k in variants.size():
-		if lists[k].is_empty():
-			continue
-		for part in variants[k]:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = part.mesh
-			mm.instance_count = lists[k].size()
-			for n in lists[k].size():
-				mm.set_instance_transform(n, lists[k][n] * part.offset)
-			var mmi := MultiMeshInstance3D.new()
-			mmi.name = "%s %d" % [label, k + 1]
-			mmi.multimesh = mm
-			add_child(mmi)
+		# group this model's copies by tile
+		var by_tile := {}
+		for t: Transform3D in lists[k]:
+			var key := Vector2i(floori(t.origin.x / TILE), floori(t.origin.z / TILE))
+			if not by_tile.has(key):
+				by_tile[key] = []
+			by_tile[key].append(t)
+		for key in by_tile:
+			var list: Array = by_tile[key]
+			for part in variants[k]:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = part.mesh
+				mm.instance_count = list.size()
+				for n in list.size():
+					mm.set_instance_transform(n, list[n] * part.offset)
+				var mmi := MultiMeshInstance3D.new()
+				mmi.name = "%s %d" % [label, k + 1]
+				mmi.multimesh = mm
+				if small:
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					small_plants.append(mmi)
+				add_child(mmi)
 
 func _blocked(x: float, z: float) -> bool:
 	for p in keep_clear:
@@ -186,3 +199,10 @@ func _wind_material(original: Material, sway: float) -> Material:
 		return m
 	# Kenney palms have plain-coloured leaves: give them a palm green that matches the other trees
 	return MeshKit.leaves("#4a8f35", 0.05)
+
+## How far away small plants are still drawn (0 = no limit).
+func set_small_plant_distance(distance: float) -> void:
+	for mmi in small_plants:
+		mmi.visibility_range_end = distance
+		mmi.visibility_range_end_margin = 6.0 if distance > 0.0 else 0.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if distance > 0.0 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED

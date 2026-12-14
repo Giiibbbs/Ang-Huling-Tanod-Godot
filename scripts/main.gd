@@ -3,7 +3,7 @@ extends Node3D
 ## Everything is built from code here so it is easy to read top to bottom.
 ## Controls: WASD / arrows walk, Q / E turn the camera, mouse wheel zooms,
 ## move the mouse to aim the lighthouse, click a lit boat to shoot it, T switches day and night,
-## G switches graphics quality (high / low) for slower PCs.
+## G switches graphics quality (Low / Medium / High); the choice is saved.
 
 const WATER_LEVEL := 0.12
 const BEACHES := [Vector2(23, 21), Vector2(-20, 24), Vector2(-37, -2.4), Vector2(43, -2.6)]   # the four beaches where boats try to land
@@ -30,9 +30,14 @@ var _hud := Label.new()
 var _bits: Array = []
 var _lapu_crack: StandardMaterial3D
 var _sky_mat := ShaderMaterial.new()
+var _fps_label := Label.new()
 var _fireflies: GPUParticles3D
-var _high_quality := true
-var _grass: MultiMeshInstance3D
+## Graphics level: 0 = Low, 1 = Medium, 2 = High. Saved between games.
+var quality := 1
+const QUALITY_NAMES := ["Low", "Medium", "High"]
+const SETTINGS_FILE := "user://settings.cfg"
+var _vegetation: Vegetation
+var _grass: Node3D
 var _bobbers: Array[Node3D] = []      # things floating on the water (the rowboat)
 var _dock_end := Vector2.INF           # ships heading for the east beach tie up here
 
@@ -46,6 +51,7 @@ func _ready() -> void:
 	_build_props()
 	_build_tanod_and_camera()
 	_build_screen_effects()
+	_load_settings()
 	for i in 3:
 		_spawn_boat()
 
@@ -160,10 +166,10 @@ func _build_props() -> void:
 	var wreck := _build_wreck(Vector2(-20, 24))
 	var keep_clear := [lighthouse.position, post, lapu_spot, dock_start, wreck]
 	# trees, palms, bushes, flowers and rocks from the model packs in assets/
-	var vegetation := Vegetation.new()
-	vegetation.name = "Vegetation"
-	add_child(vegetation)
-	vegetation.populate(hf, rng, keep_clear)
+	_vegetation = Vegetation.new()
+	_vegetation.name = "Vegetation"
+	add_child(_vegetation)
+	_vegetation.populate(hf, rng, keep_clear)
 
 	# grass, kept off paths around the buildings
 	_grass = TerrainBuilder.build_grass(hf, rng, 45000, keep_clear)
@@ -358,6 +364,16 @@ func _build_screen_effects() -> void:
 	_hud.add_theme_constant_override("shadow_offset_x", 2)
 	_hud.add_theme_constant_override("shadow_offset_y", 2)
 	hud_layer.add_child(_hud)
+	_fps_label.add_theme_font_size_override("font_size", 18)
+	_fps_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	_fps_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	_fps_label.anchor_left = 1.0
+	_fps_label.anchor_right = 1.0
+	_fps_label.offset_left = -420
+	_fps_label.offset_right = -24
+	_fps_label.offset_top = 22
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hud_layer.add_child(_fps_label)
 	var help := Label.new()
 	help.text = "WASD walk    Q/E turn    wheel zoom    click a lit boat    T day/night    G graphics"
 	help.add_theme_font_size_override("font_size", 20)
@@ -379,7 +395,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_day"):
 		night_goal = 0.0 if night_goal > 0.5 else 1.0
 	elif event.is_action_pressed("toggle_quality"):
-		set_quality(not _high_quality)
+		set_quality((quality + 1) % 3)
+		_save_settings()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			rig.zoom_by(-2.0)
@@ -428,7 +445,8 @@ func _process(delta: float) -> void:
 		b.rotation.z = sin(_time * 1.3) * 0.04
 	_update_bits(delta)
 	_apply_day_night()
-	_hud.text = "NIGHT 1     SUNK %d     LANDED %d%s" % [sunk_count, landed_count, "" if _high_quality else "     (low graphics)"]
+	_hud.text = "NIGHT 1     SUNK %d     LANDED %d" % [sunk_count, landed_count]
+	_fps_label.text = "%d FPS   ·   Graphics: %s (G)" % [Engine.get_frames_per_second(), QUALITY_NAMES[quality]]
 
 func _mouse_on_sea():
 	var mouse := get_viewport().get_mouse_position()
@@ -538,15 +556,38 @@ func _apply_day_night() -> void:
 	if _fireflies:
 		_fireflies.emitting = night > 0.5
 
-## High: global illumination, mist and reflections. Low: switches those off for slower PCs.
-func set_quality(high: bool) -> void:
-	_high_quality = high
+## Graphics levels. The expensive effects, most expensive first:
+## bounced light (SDFGI), reflections (SSR), mist (volumetric fog), soft shadows (SSAO), blur, grass amount.
+## Low also draws the 3D picture at a lower resolution and sharpens it back up (AMD FSR).
+func set_quality(level: int) -> void:
+	quality = clampi(level, 0, 2)
+	var high := quality == 2
+	var medium_up := quality >= 1
 	_env.sdfgi_enabled = high
-	_env.volumetric_fog_enabled = high
 	_env.ssr_enabled = high
-	lighthouse.draw_cone = not high
-	_env.ssao_enabled = high
-	rig.tilt_shift = high
-	get_viewport().msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
-	# on low graphics, draw a third of the grass
-	_grass.multimesh.visible_instance_count = -1 if high else _grass.multimesh.instance_count / 3
+	_env.volumetric_fog_enabled = medium_up
+	_env.ssao_enabled = medium_up
+	lighthouse.draw_cone = not medium_up
+	rig.tilt_shift = medium_up
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if high else Viewport.SCREEN_SPACE_AA_FXAA
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if quality >= 1 else Viewport.SCALING_3D_MODE_FSR
+	vp.scaling_3d_scale = [0.67, 1.0, 1.0][quality]
+	var shadow_range: float = [60.0, 110.0, 200.0][quality]
+	_moon.directional_shadow_max_distance = shadow_range
+	_sun.directional_shadow_max_distance = shadow_range
+	tanod.set_shadows(high)
+	TerrainBuilder.set_grass_quality(_grass, [0.35, 0.7, 1.0][quality], [40.0, 65.0, 0.0][quality])
+	_vegetation.set_small_plant_distance([40.0, 70.0, 0.0][quality])
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_FILE) == OK:
+		quality = cfg.get_value("graphics", "quality", 1)
+	set_quality(quality)
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("graphics", "quality", quality)
+	cfg.save(SETTINGS_FILE)

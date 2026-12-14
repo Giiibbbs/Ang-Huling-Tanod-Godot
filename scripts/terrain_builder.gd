@@ -147,17 +147,15 @@ static func build_ground_smooth(hf: HeightField) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return mesh
 
-## Grass tufts spread over the green parts of the island, as one big batch (fast to draw).
-static func build_grass(hf: HeightField, rng: RandomNumberGenerator, count: int, keep_clear: Array) -> MultiMeshInstance3D:
-	var tuft := _tuft_mesh()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
-	mm.mesh = tuft
-	var spots: Array[Transform3D] = []
-	var tints: Array[Color] = []
+## Grass tufts spread over the green parts of the island.
+## Split into square tiles, so Godot only draws the tiles that are on screen and near the camera.
+const GRASS_TILE := 14.0
+
+static func build_grass(hf: HeightField, rng: RandomNumberGenerator, count: int, keep_clear: Array) -> Node3D:
+	var tiles := {}          # Vector2i -> [transforms, tints]
+	var placed := 0
 	var tries := 0
-	while spots.size() < count and tries < count * 6:
+	while placed < count and tries < count * 6:
 		tries += 1
 		var x := rng.randf_range(HeightField.MIN_X, HeightField.MIN_X + HeightField.SIZE_X)
 		var z := rng.randf_range(HeightField.MIN_Z, HeightField.MIN_Z + HeightField.SIZE_Z)
@@ -171,21 +169,44 @@ static func build_grass(hf: HeightField, rng: RandomNumberGenerator, count: int,
 				break
 		if not clear:
 			continue
-		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), Vector3(x, h - 0.02, z))
-		spots.append(t)
+		var key := Vector2i(floori(x / GRASS_TILE), floori(z / GRASS_TILE))
+		if not tiles.has(key):
+			tiles[key] = [[], []]
+		tiles[key][0].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), Vector3(x, h - 0.02, z)))
 		var g := rng.randf_range(0.85, 1.12)
-		tints.append(Color(g * rng.randf_range(0.95, 1.05), g, g * rng.randf_range(0.9, 1.0)))
-	mm.instance_count = spots.size()
-	for k in spots.size():
-		mm.set_instance_transform(k, spots[k])
-		mm.set_instance_custom_data(k, tints[k])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
+		tiles[key][1].append(Color(g * rng.randf_range(0.95, 1.05), g, g * rng.randf_range(0.9, 1.0)))
+		placed += 1
+	var root := Node3D.new()
+	root.name = "Grass"
+	var tuft := _tuft_mesh()
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/grass.gdshader")
-	mmi.material_override = m
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mmi
+	for key in tiles:
+		var spots: Array = tiles[key][0]
+		var tints: Array = tiles[key][1]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = tuft
+		mm.instance_count = spots.size()
+		for k in spots.size():
+			mm.set_instance_transform(k, spots[k])
+			mm.set_instance_custom_data(k, tints[k])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = m
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
+	return root
+
+## How much grass to draw (0..1) and how far from the camera (0 = no limit).
+static func set_grass_quality(grass: Node3D, density: float, distance: float) -> void:
+	for mmi: MultiMeshInstance3D in grass.get_children():
+		var n := mmi.multimesh.instance_count
+		mmi.multimesh.visible_instance_count = -1 if density >= 1.0 else int(n * density)
+		mmi.visibility_range_end = distance
+		mmi.visibility_range_end_margin = 6.0 if distance > 0.0 else 0.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if distance > 0.0 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 ## Five thin blades leaning outward.
 static func _tuft_mesh() -> ArrayMesh:

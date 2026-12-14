@@ -8,6 +8,10 @@ beam, swaying grass and trees, fireflies, and a starry night sky.
 
 ## Status
 
+**v0.8: runs faster.** Three graphics levels (G cycles Low / Medium / High, saved between games) with an FPS counter;
+grass and plants are split into tiles so off-screen ones aren't drawn; Low renders at a lower resolution with AMD FSR.
+Explosions, splashes and wakes now use Kenney's Particle Pack.
+
 **v0.7: effects pass.** Tilt-shift blur (the island looks like a tiny model), sunsets and sunrises when switching
 day and night, grass that bends around the tanod, a crossbow bolt and firing motion, explosions (fireball, sparks,
 smoke, splash, flash, camera shake), sinking bubbles, and white wakes behind the ships.
@@ -42,7 +46,7 @@ try to land on the beaches.
 | Mouse | Aim the lighthouse beam |
 | Left click | Shoot a lit boat (it shows a ring) |
 | T | Day / night |
-| G | Graphics quality: high / low (for slower PCs) |
+| G | Graphics: Low / Medium / High (saved; Low is for slower PCs) |
 
 ## Code map
 
@@ -69,5 +73,6 @@ Built by Gabriel Gabiliño with AI assistance (Claude).
 - **Stylized Nature MegaKit** (free version) by [Quaternius](https://quaternius.com), CC0: trees, bushes, ferns, flowers, rocks, pebbles. Textures resized to 1024 px.
 - **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees and sea stacks.
 - **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), his animations and the crossbow.
+- **Particle Pack** by [Kenney](https://kenney.nl), CC0: fire, smoke, flare and splash images for the effects.
 - **Pirate Kit** by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.
 - Everything else (island, water, sky, lighthouse, hut) is made in code.

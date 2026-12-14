@@ -1,7 +1,13 @@
 class_name Fx
 extends RefCounted
 ## One-shot visual effects: explosions, splashes, the crossbow bolt, and the ship wakes.
-## Particles use a soft round dot made in code, so no image files are needed.
+## Particle images: Kenney "Particle Pack" (CC0), in assets/kenney_particles/.
+
+const PARTICLES := "res://assets/kenney_particles/"
+
+## A particle image from the Kenney pack (fire_01, smoke_04, flare_01, circle_05 ...).
+static func tex(name: String) -> Texture2D:
+	return load(PARTICLES + name + ".png")
 
 static var _dot: GradientTexture2D
 
@@ -39,24 +45,26 @@ static func _shrink_curve(start: float, end: float) -> CurveTexture:
 	return t
 
 ## A billboard material for particles. glow > 0 makes them shine (fire, sparks).
-static func _particle_material(glow: float, additive := false) -> StandardMaterial3D:
+static func _particle_material(glow: float, additive := false, image: Texture2D = null) -> StandardMaterial3D:
+	if image == null:
+		image = dot()
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = dot()
+	m.albedo_texture = image
 	if additive:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	if glow > 0.0:
 		m.emission_enabled = true
 		m.emission_energy_multiplier = glow
-		m.emission_texture = dot()
+		m.emission_texture = image
 	return m
 
 ## Builds a one-shot burst of particles that removes itself when done.
 static func _burst(parent: Node, at: Vector3, amount: int, life: float, size: float, speed: Vector2, spread: float,
-		gravity: Vector3, colors: Array, grow: Vector2, glow: float, additive := false, box := 0.3) -> GPUParticles3D:
+		gravity: Vector3, colors: Array, grow: Vector2, glow: float, additive := false, box := 0.3, image: Texture2D = null, flat := false) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = amount
 	p.lifetime = life
@@ -82,7 +90,13 @@ static func _burst(parent: Node, at: Vector3, amount: int, life: float, size: fl
 	p.process_material = pm
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * size
-	quad.material = _particle_material(glow, additive)
+	var mat := _particle_material(glow, additive, image)
+	if flat:
+		# lies on the water instead of facing the camera (rings, shockwaves)
+		quad.orientation = PlaneMesh.FACE_Y
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	quad.material = mat
 	p.draw_pass_1 = quad
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(p)
@@ -90,14 +104,28 @@ static func _burst(parent: Node, at: Vector3, amount: int, life: float, size: fl
 	p.finished.connect(p.queue_free)
 	return p
 
-## A ship blowing up: fireball, sparks, rolling smoke, a splash and a flash of light.
+## A ship blowing up: a bright flash, a fireball, sparks, rolling smoke, a ring on the water and a splash.
 static func explosion(parent: Node, at: Vector3) -> void:
-	_burst(parent, at + Vector3(0, 0.8, 0), 36, 0.7, 1.1, Vector2(2, 6), 70, Vector3(0, 2, 0),
-		[Color(1, 0.95, 0.7, 1), Color(1, 0.6, 0.15, 1), Color(0.8, 0.2, 0.05, 0.7), Color(0.2, 0.1, 0.05, 0)], Vector2(1.0, 0.2), 6.0, true)
-	_burst(parent, at + Vector3(0, 0.8, 0), 40, 0.9, 0.12, Vector2(6, 13), 80, Vector3(0, -9, 0),
-		[Color(1, 0.9, 0.5, 1), Color(1, 0.5, 0.1, 1), Color(1, 0.3, 0.0, 0)], Vector2(1.0, 0.3), 8.0, true)
-	_burst(parent, at + Vector3(0, 1.0, 0), 22, 3.2, 1.8, Vector2(0.6, 2.0), 50, Vector3(0, 0.8, 0),
-		[Color(0.25, 0.22, 0.2, 0.0), Color(0.22, 0.2, 0.18, 0.75), Color(0.35, 0.33, 0.32, 0.5), Color(0.5, 0.5, 0.5, 0)], Vector2(0.5, 2.2), 0.0, false, 0.6)
+	var up := at + Vector3(0, 0.8, 0)
+	# the first bright flash
+	_burst(parent, up, 1, 0.25, 4.5, Vector2.ZERO, 0, Vector3.ZERO,
+		[Color(1, 0.95, 0.8, 1), Color(1, 0.7, 0.3, 0)], Vector2(0.6, 1.4), 8.0, true, 0.0, tex("flare_01"))
+	# fireball (two fire pictures for variety)
+	_burst(parent, up, 16, 0.8, 1.6, Vector2(1.5, 4.5), 70, Vector3(0, 2.5, 0),
+		[Color(1, 0.95, 0.75, 1), Color(1, 0.6, 0.15, 1), Color(0.8, 0.22, 0.05, 0.6), Color(0.2, 0.1, 0.05, 0)], Vector2(0.7, 1.3), 5.0, true, 0.4, tex("fire_01"))
+	_burst(parent, up, 12, 0.7, 1.3, Vector2(2, 5), 80, Vector3(0, 2.0, 0),
+		[Color(1, 0.9, 0.6, 1), Color(1, 0.5, 0.1, 0.9), Color(0.6, 0.15, 0.05, 0)], Vector2(0.8, 1.2), 5.0, true, 0.4, tex("fire_02"))
+	# sparks flying out
+	_burst(parent, up, 40, 0.9, 0.18, Vector2(6, 13), 80, Vector3(0, -9, 0),
+		[Color(1, 0.9, 0.5, 1), Color(1, 0.5, 0.1, 1), Color(1, 0.3, 0.0, 0)], Vector2(1.0, 0.3), 8.0, true, 0.3, tex("flare_01"))
+	# smoke that rolls up and spreads
+	_burst(parent, up + Vector3(0, 0.3, 0), 14, 3.4, 2.2, Vector2(0.5, 1.8), 50, Vector3(0, 0.8, 0),
+		[Color(0.2, 0.18, 0.16, 0.0), Color(0.2, 0.18, 0.16, 0.8), Color(0.35, 0.33, 0.32, 0.5), Color(0.5, 0.5, 0.5, 0)], Vector2(0.5, 2.0), 0.0, false, 0.6, tex("smoke_04"))
+	_burst(parent, up + Vector3(0, 0.5, 0), 10, 3.0, 1.8, Vector2(0.4, 1.4), 60, Vector3(0, 0.9, 0),
+		[Color(0.25, 0.22, 0.2, 0.0), Color(0.25, 0.22, 0.2, 0.7), Color(0.4, 0.38, 0.36, 0)], Vector2(0.6, 2.2), 0.0, false, 0.6, tex("smoke_07"))
+	# a ring of disturbed water spreading out
+	_burst(parent, Vector3(at.x, 0.18, at.z), 1, 1.2, 3.0, Vector2.ZERO, 0, Vector3.ZERO,
+		[Color(1, 1, 1, 0.7), Color(1, 1, 1, 0)], Vector2(0.3, 2.6), 0.0, false, 0.0, tex("smoke_10"), true)
 	splash(parent, at, 1.4)
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1, 0.6, 0.25)
@@ -112,12 +140,12 @@ static func explosion(parent: Node, at: Vector3) -> void:
 ## White water thrown up (a splash).
 static func splash(parent: Node, at: Vector3, power := 1.0) -> void:
 	_burst(parent, Vector3(at.x, 0.2, at.z), int(30 * power), 1.0, 0.35 * power, Vector2(2.5, 5.5) * power, 25, Vector3(0, -12, 0),
-		[Color(1, 1, 1, 0.95), Color(0.85, 0.95, 1, 0.8), Color(0.8, 0.9, 1, 0)], Vector2(1.0, 0.4), 0.0, false, 0.5)
+		[Color(1, 1, 1, 0.95), Color(0.85, 0.95, 1, 0.8), Color(0.8, 0.9, 1, 0)], Vector2(1.0, 0.4), 0.0, false, 0.5, tex("circle_05"))
 
 ## Bubbles and a little smoke while a ship goes down.
 static func sinking(parent: Node, at: Vector3) -> void:
 	_burst(parent, Vector3(at.x, 0.15, at.z), 24, 1.8, 0.25, Vector2(0.4, 1.2), 30, Vector3(0, 0.6, 0),
-		[Color(1, 1, 1, 0.9), Color(0.85, 0.95, 1, 0.6), Color(1, 1, 1, 0)], Vector2(0.6, 1.0), 0.0, false, 1.0)
+		[Color(1, 1, 1, 0.9), Color(0.85, 0.95, 1, 0.6), Color(1, 1, 1, 0)], Vector2(0.6, 1.0), 0.0, false, 1.0, tex("circle_05"))
 
 ## The crossbow bolt: a glowing streak that flies from `from` to `to`, then calls `on_hit`.
 static func bolt(parent: Node, from: Vector3, to: Vector3, on_hit: Callable) -> void:
@@ -128,6 +156,15 @@ static func bolt(parent: Node, from: Vector3, to: Vector3, on_hit: Callable) -> 
 	b.material_override = MeshKit.glow("#ffe9a8", 6.0)
 	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(b)
+	var glow := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	q.material = _particle_material(5.0, true, tex("flare_01"))
+	q.material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material.albedo_color = Color(1, 0.9, 0.6)
+	glow.mesh = q
+	glow.position = Vector3(0, 0, -0.4)
+	b.add_child(glow)
 	b.position = from
 	var dist := from.distance_to(to)
 	var time := clampf(dist / 45.0, 0.12, 0.45)
@@ -170,7 +207,8 @@ static func wake() -> GPUParticles3D:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = dot()
+	m.albedo_texture = tex("circle_05")
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	quad.material = m
 	p.draw_pass_1 = quad
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

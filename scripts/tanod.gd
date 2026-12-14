@@ -114,5 +114,9 @@ func _can_step(s: Vector2) -> bool:
 		return false
 	return absf(hf.at(nx, nz) - hf.at(position.x, position.z)) < MAX_STEP
 
+## Lantern shadows look nice but cost a lot; only on High graphics.
+func set_shadows(on: bool) -> void:
+	_lantern_light.shadow_enabled = on
+
 func set_light(on: float) -> void:
 	_lantern_light.light_energy = 1.1 * on
