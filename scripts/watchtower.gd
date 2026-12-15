@@ -34,7 +34,7 @@ func _process(delta: float) -> void:
 	_cooldown -= delta
 	if _cooldown > 0.0 or game == null:
 		return
-	var target = game.nearest_enemy(global_position, RANGE)
+	var target = game.nearest_enemy(global_position, Tweaks.tower_range)
 	if target != null:
-		_cooldown = RELOAD
+		_cooldown = Tweaks.tower_reload
 		game.fire_bolt(global_position + Vector3(0, 2.8, 0), target)

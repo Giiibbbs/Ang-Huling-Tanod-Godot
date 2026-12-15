@@ -6,9 +6,9 @@ extends Node3D
 
 signal died(raider: Raider)
 
-const SPEED := 2.3
+const SPEED := 2.3                  # default; the live value is Tweaks.raider_speed
 const ATTACK_RANGE := 1.6
-const RADIO_DAMAGE := 4.0          # per second, per raider
+const RADIO_DAMAGE := 4.0          # per second, per raider (default; live value: Tweaks.radio_damage)
 const BARRICADE_DAMAGE := 1.0      # per second
 
 var paths: IslandPaths
@@ -66,7 +66,7 @@ func _process(delta: float) -> void:
 	if to_radio.length() < ATTACK_RANGE:
 		_face(to_radio)
 		_play("general/Use_Item")
-		radio.damage(RADIO_DAMAGE * delta)
+		radio.damage(Tweaks.radio_damage * delta)
 		return
 	# a barricade right in front? hack at it
 	var wall := _barricade_in_reach()
@@ -78,20 +78,35 @@ func _process(delta: float) -> void:
 	_repath -= delta
 	if _repath <= 0.0:
 		_find_route()
+	var target: Vector3
 	if _step >= _route.size():
-		_play("general/Idle_A")
-		return
-	var target := _route[_step]
+		# the path ended a little short of the radio: walk straight to it
+		target = radio.global_position
+	else:
+		target = _route[_step]
 	var d := Vector2(target.x - position.x, target.z - position.z)
 	if d.length() < 0.35:
 		_step += 1
 		return
-	var move := d.normalized() * SPEED * delta
+	if _step >= _route.size() and paths.height_at(position.x + d.normalized().x * 0.3, position.z + d.normalized().y * 0.3) - position.y > 0.6:
+		_play("general/Idle_A")      # something steep in the way: wait for the next path
+		return
+	var move := d.normalized() * Tweaks.raider_speed * delta
 	position.x += move.x
 	position.z += move.y
 	position.y = paths.height_at(position.x, position.z)
 	_face(d)
 	_play("move/Running_A")
+
+## Dawn has come: run off and vanish (doesn't count as stopped).
+func retreat() -> void:
+	if dead:
+		return
+	dead = true
+	_play("move/Running_A")
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector3.ONE * 0.01, 1.2)
+	tw.tween_callback(queue_free)
 
 func _face(d: Vector2) -> void:
 	if d.length() > 0.01:

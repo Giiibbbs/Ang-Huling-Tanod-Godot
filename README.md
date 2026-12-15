@@ -6,7 +6,7 @@ A remake of [Ang Huling Tanod](https://github.com/Giiibbbs/Ang-Huling-Tanod), my
 **Godot 4.8** with a cozy, stylized HD look: soft lighting with global illumination, mist that catches the lighthouse
 beam, swaying grass and trees, fireflies, and a starry night sky.
 
-## How to play (Day 1 and Night 1)
+## How to play (7 days and nights)
 
 **Day (3:30).** Get ready before dusk.
 
@@ -42,9 +42,15 @@ Press **N** to start the night early.
 **Night.** Kordan ships sail to tonight's beach. Aim the lighthouse with the mouse; whatever it lights can be shot.
 Click a lit enemy (it shows a ring) to fire your crossbow (1 s reload; the circle on the ground is your range).
 Raiders who land walk to the **radio** by the hut. If the radio goes silent, the night is lost.
-Survive until dawn. **R** restarts.
+Survive until dawn, seven times. Lose a night and **R** lets you try it again from dusk.
 
 ## Status
+
+**v1.3: seven nights.** The whole game structure from `design/game-brief.md`: Day/Night 1 to 7, more ships each
+night and two or three landing beaches from Night 3, a dawn summary, the island partly growing back each morning
+(bamboo, some trees and stones, ore, driftwood), retrying a lost night from dusk (R), and the rescue ending at the
+seventh dawn. **F1** opens a tweak panel with sliders for day/night length, ships, raider speed and damage, crossbow
+and watchtower, and carry limit (saved between games). New enemy types and survivors come next.
 
 **v1.2: the camp.** Models from Kenney's Survival Kit: a workbench by the hut with the axe and pickaxe on it,
 a campfire with the tanod's bedroll that lights the camp at night, and a stockpile of real logs, stones and crates
@@ -100,10 +106,13 @@ try to land on the beaches.
 | Mouse wheel | Zoom |
 | Mouse | Aim the lighthouse beam |
 | Left click | Shoot a lit enemy (it shows a ring), or place a building |
-| F | Use: tap for quick things, hold to cut, mine, search, scout, repair |
+| F | Use: tap to cut, mine, search, scout, repair (hold to keep going) |
 | 1 / 2 / 3 | Build a torch / barricade / watchtower |
 | N | Start the night early |
-| R | Restart |
+| R | Retry a lost night (from dusk) |
+| Ctrl+R | New game from Day 1 |
+| Enter | Continue at dawn |
+| F1 | Tweak panel (balance the game while playing) |
 | G | Graphics: Low / Medium / High (saved; Low is for slower PCs) |
 
 ## Code map
@@ -118,6 +127,8 @@ try to land on the beaches.
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
 | `scripts/radio.gd`, `raider.gd`, `island_paths.gd` | The radio, the raiders, and how raiders find their way |
 | `scripts/structures.gd`, `torch_post.gd`, `barricade.gd`, `watchtower.gd` | Things you build |
+| `scripts/tweaks.gd`, `tweak_panel.gd` | The numbers that set difficulty, and the F1 panel to change them |
+| `design/game-brief.md` | The plan for the whole game |
 | `scripts/interactable.gd` | The base for everything F works on (prompt, hold time, tool, result) |
 | `scripts/resource_node.gd`, `salvage.gd` | Bamboo, trees, stone, iron ore; driftwood, the wreck, crates |
 | `scripts/stockpile.gd`, `tool_rack.gd`, `scout_point.gd` | The stockpile, the tools, and the lookout spots |

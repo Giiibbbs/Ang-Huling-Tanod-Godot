@@ -1,6 +1,6 @@
 # Ang Huling Tanod: game brief
 
-*Draft 1, 15 Dec 2026. Read it, change anything, then we build from it.*
+*Draft 2, 15 Dec 2026. Open questions answered; v1.3 (the 7-night structure) is built.*
 
 ## The game in one line
 
@@ -15,7 +15,7 @@ arrives at the final dawn. By day you gather, build and rescue survivors. By nig
 - Each day you find survivors who hid on the island. They join you, and the camp grows into a village again.
 - **Night 5:** the volcano wakes up and erupts. The island changes.
 - **Night 7:** the Kordan captain comes himself. Survive it, and at dawn the rescue ship's horn sounds. You win.
-- *(Open: where the Lapu-Lapu stone fits. Maybe a secret, or a bonus on the last night.)*
+- **Lapu-Lapu:** over the seven days you bring offerings to the stone on the islet. On Night 7 his spirit helps you once.
 
 ## One day and one night (the loop)
 
@@ -42,7 +42,7 @@ You lose if the radio goes silent. You can retry that night.
 ## Survivors and the village
 
 - By day you find one survivor (sometimes two) in a new spot: the cave, a raft, the wreck, a hut in the jungle.
-  Walk them home, and they need a **survivor hut** (built from wood).
+  Walk them home, and they need a **survivor hut** (built from wood). Raiders can kill them at night, so keep them safe.
 - Give each one a job:
   - **Gatherer:** brings wood or stone to the stockpile by day.
   - **Builder:** repairs barricades and the radio at night.
@@ -74,15 +74,16 @@ A tweak panel lets us tune it by playing.
 - Endless mode after Night 7
 - Controller support
 
-## Open questions
+## Decided
 
-1. Do resources regrow each day? Suggestion: bamboo regrows, trees and stones slowly, crates keep coming.
-2. Where does the Lapu-Lapu stone fit?
-3. Should survivors be able to die at night?
+1. **Regrowth:** bamboo grows back every morning, about a third of the trees and stones, the ore cave gives a little
+   more, new driftwood washes up, and crates keep coming by day. *(built in v1.3)*
+2. **Lapu-Lapu:** offerings through the week; his spirit helps once on Night 7.
+3. **Survivors can die** at night if raiders catch them. Protect them; a lost survivor is gone for good.
 
 ## Build order (suggested)
 
-1. **v1.3:** the night counter (Day/Night 1 to 7), carrying over between nights, the dawn summary,
+1. **v1.3 (done):** the night counter (Day/Night 1 to 7), carrying over between nights, the dawn summary,
    retry a night, and the tweak panel.
 2. **v1.4:** Nights 2–3 (more ships, two beaches, the scout), stone wall, crossbow reload upgrade.
 3. **v1.5:** survivors, survivor huts and jobs.

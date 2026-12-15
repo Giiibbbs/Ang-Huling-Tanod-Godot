@@ -42,6 +42,11 @@ func damage(amount: float) -> void:
 		_bulb.emission_energy_multiplier = 0.0
 		destroyed.emit()
 
+## Back on the air (retrying a lost night).
+func revive(to_hp: float) -> void:
+	hp = to_hp
+	_dead = false
+
 func _process(delta: float) -> void:
 	if _dead:
 		return

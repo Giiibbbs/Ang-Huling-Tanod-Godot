@@ -1,5 +1,6 @@
 extends Node3D
-## Ang Huling Tanod, Godot remake, v1.0: the day.
+## Ang Huling Tanod, Godot remake, v1.3: seven nights. Keep the radio alive until rescue comes at the 7th dawn.
+## (Plan for the whole game: design/game-brief.md. Numbers to balance it: tweaks.gd, or F1 in the game.)
 ## Day: take the tools from the hut, then cut bamboo and trees (wood), break stone on the mountain (bato),
 ##   mine iron ore in the cave (bakal), search the wreck and the crates that wash ashore (scrap).
 ##   You carry 6 things at a time: bring them to the stockpile by the hut. Building uses the stockpile.
@@ -16,18 +17,26 @@ const BEACHES := [Vector2(23, 21), Vector2(-20, 24), Vector2(-37, -2.4), Vector2
 const BEACH_NAMES := ["south beach", "wreck beach (south-west)", "west beach", "east beach, at the dock"]
 const DOCK_BEACH := 3
 const SHOOT_RANGE := 18.0
-const RELOAD := 1.0                       # seconds between crossbow shots
+# (crossbow reload: Tweaks.crossbow_reload)
 
 # ---- the night-1 rules
 enum Phase { DAY, DUSK, NIGHT, DAWN, LOST }
-const DAY_LENGTH := 210.0                 # seconds of daylight to prepare
 const DUSK_LENGTH := 4.0
-const NIGHT_LENGTH := 150.0               # seconds until dawn
-const NIGHT1_SHIPS := [6.0, 22.0, 40.0, 58.0, 78.0, 98.0, 118.0]   # when each ship sets out (seconds into the night)
-const RAIDERS_PER_SHIP := 3
+# (day length, night length, raiders per ship: see Tweaks)
+const LAST_NIGHT := 7
+## Each night: how many ships, and on how many beaches they land at once. New enemy types come in later versions.
+const NIGHTS := [
+	{"ships": 7, "beaches": 1},
+	{"ships": 9, "beaches": 1},
+	{"ships": 10, "beaches": 2},
+	{"ships": 12, "beaches": 2},
+	{"ships": 13, "beaches": 2},
+	{"ships": 15, "beaches": 3},
+	{"ships": 18, "beaches": 3},
+]
 
 # ---- the day: gathering
-const CARRY_LIMIT := 6                    # things the tanod can hold before going back to the stockpile
+# (carry limit: Tweaks.carry_limit)
 const RESOURCE_KINDS := ["wood", "stone", "scrap", "iron"]
 const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "iron": "iron"}
 const CRATE_EVERY := Vector2(18.0, 30.0)  # seconds between crates washing ashore (by day)
@@ -52,7 +61,16 @@ var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0}
 var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0}
 var tools := {}                     # "axe", "pickaxe" once taken from the hut
 var scouted := false                # has he seen where tonight's ships will land?
-var tonight_beach := DOCK_BEACH     # index into BEACHES, picked at random each game
+var day_number := 1                 # which day / night of the seven
+var tonight_beaches: Array = []     # indexes into BEACHES where tonight's ships land, picked each day
+var _ship_times: Array = []         # when each of tonight's ships sets out (seconds into the night)
+var _night_start := {}              # counts at dusk, for the dawn summary
+var _snapshot := {}                 # the state at dusk, so a lost night can be retried
+var _spawns: Array = []             # where each bamboo / tree / stone / ore started, so they can grow back
+var _summary: PanelContainer
+var _summary_label := Label.new()
+var _summary_button := Button.new()
+var _tweak_panel: TweakPanel
 var luck := RandomNumberGenerator.new()   # for things that change each game (the world itself stays the same)
 var interactables: Array = []      # everything F can be used on (Interactable)
 var stockpile: Stockpile
@@ -63,7 +81,7 @@ var _work_progress := 0.0
 var _prompt := Label.new()
 var _work_bar := ProgressBar.new()
 var _crate_timer := 10.0
-var _landing_marker: Node3D
+var _landing_markers: Array = []
 var _summit := Vector3.ZERO
 var volcano: Volcano
 var _camp := Vector3.ZERO
@@ -108,7 +126,7 @@ var _dock_end := Vector2.INF           # ships heading for the east beach tie up
 func _ready() -> void:
 	rng.seed = 7
 	luck.randomize()
-	tonight_beach = luck.randi() % BEACHES.size()
+	Tweaks.load_saved()
 	_setup_input()
 	hf = HeightField.new()
 	_build_world_light()
@@ -121,7 +139,7 @@ func _ready() -> void:
 	_build_tanod_and_camera()
 	_build_screen_effects()
 	_load_settings()
-	_show_message("DAY 1\nTake the tools from the hut, gather what you can (F), and build your defences (1, 2, 3).\nScout from the lighthouse or the volcano. The Kordan come at dusk. Protect the radio.", 8.0)
+	_start_day(1)
 
 # ---------------------------------------------------------------- setup
 
@@ -129,7 +147,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
-		"turn_left": [KEY_Q], "turn_right": [KEY_E], "toggle_quality": [KEY_G],
+		"turn_left": [KEY_Q], "turn_right": [KEY_E], "toggle_quality": [KEY_G], "tweaks": [KEY_F1],
 		"collect": [KEY_F], "build_1": [KEY_1], "build_2": [KEY_2], "build_3": [KEY_3],
 		"start_night": [KEY_N], "restart": [KEY_R], "cancel": [KEY_ESCAPE],
 	}
@@ -585,8 +603,42 @@ func _build_screen_effects() -> void:
 	_work_bar.add_theme_stylebox_override("background", wback)
 	_work_bar.visible = false
 	hud_layer.add_child(_work_bar)
+	# the dawn summary: a dark panel in the middle with a button to go on
+	_summary = PanelContainer.new()
+	_summary.anchor_left = 0.5
+	_summary.anchor_right = 0.5
+	_summary.anchor_top = 0.5
+	_summary.anchor_bottom = 0.5
+	_summary.offset_left = -430
+	_summary.offset_right = 430
+	_summary.offset_top = -190
+	_summary.offset_bottom = 190
+	var sbg := StyleBoxFlat.new()
+	sbg.bg_color = Color(0.04, 0.05, 0.07, 0.85)
+	sbg.set_corner_radius_all(14)
+	sbg.content_margin_left = 30
+	sbg.content_margin_right = 30
+	sbg.content_margin_top = 24
+	sbg.content_margin_bottom = 24
+	_summary.add_theme_stylebox_override("panel", sbg)
+	var sbox := VBoxContainer.new()
+	sbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	sbox.add_theme_constant_override("separation", 18)
+	_summary.add_child(sbox)
+	_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_summary_label.add_theme_font_size_override("font_size", 24)
+	sbox.add_child(_summary_label)
+	_summary_button.add_theme_font_size_override("font_size", 22)
+	_summary_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_summary_button.focus_mode = Control.FOCUS_NONE
+	_summary_button.pressed.connect(_continue)
+	sbox.add_child(_summary_button)
+	_summary.visible = false
+	hud_layer.add_child(_summary)
+	_tweak_panel = TweakPanel.new()
+	hud_layer.add_child(_tweak_panel)
 	var help := Label.new()
-	help.text = "WASD walk    Q/E turn    wheel zoom    click a lit enemy to shoot    F use (hold to work)    G graphics"
+	help.text = "WASD walk    Q/E turn    wheel zoom    click a lit enemy to shoot    F use    G graphics    F1 tweaks"
 	help.add_theme_font_size_override("font_size", 20)
 	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
@@ -632,7 +684,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if phase == Phase.DAY:
 			_begin_dusk()
 	elif event.is_action_pressed("restart"):
-		get_tree().reload_current_scene()
+		if event is InputEventKey and (event as InputEventKey).ctrl_pressed:
+			get_tree().reload_current_scene()      # Ctrl+R: a new game from Day 1
+		elif phase == Phase.LOST:
+			_retry_night()
+	elif event.is_action_pressed("tweaks"):
+		_tweak_panel.visible = not _tweak_panel.visible
+	elif event.is_action_pressed("ui_accept") and phase == Phase.DAWN and _summary.visible:
+		_continue()
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -756,7 +815,7 @@ func nearest_enemy(from: Vector3, reach: float) -> Node3D:
 
 ## The tanod turns, fires his crossbow, and the bolt flies to the target.
 func _fire_at(target: Node3D) -> void:
-	_reload = RELOAD
+	_reload = Tweaks.crossbow_reload
 	tanod.shoot_at(target.global_position)
 	fire_bolt(tanod.global_position + Vector3(0, 1.0, 0), target)
 
@@ -777,7 +836,7 @@ func _on_boat_landed(b: Boat) -> void:
 		at = Vector3(_dock_end.x, WATER_LEVEL + 0.55, _dock_end.y)
 	else:
 		at = hf.nearest_spot(at.x, at.z, 0.3, 2.0)
-	for k in RAIDERS_PER_SHIP:
+	for k in Tweaks.raiders_per_ship:
 		var r := Raider.new()
 		r.paths = paths
 		r.radio = radio
@@ -885,35 +944,88 @@ func _update_phase(delta: float) -> void:
 	match phase:
 		Phase.DAY:
 			night_goal = 0.0
-			if phase_time >= DAY_LENGTH:
+			if phase_time >= Tweaks.day_length:
 				_begin_dusk()
 		Phase.DUSK:
 			if phase_time >= DUSK_LENGTH:
 				phase = Phase.NIGHT
 				phase_time = 0.0
 				_ships_sent = 0
-				_show_message("NIGHT 1\nAim the lighthouse with the mouse. Shoot what the light finds.", 4.0)
-				if _landing_marker:
-					_landing_marker.queue_free()
-					_landing_marker = null
+				_plan_ships()
+				var hint := "Aim the lighthouse with the mouse. Shoot what the light finds." if day_number == 1 else "%d ships are coming." % _ship_times.size()
+				_show_message("NIGHT %d\n%s" % [day_number, hint], 4.0)
+				_clear_markers()
 		Phase.NIGHT:
-			while _ships_sent < NIGHT1_SHIPS.size() and phase_time >= NIGHT1_SHIPS[_ships_sent]:
-				_spawn_ship(tonight_beach)
+			while _ships_sent < _ship_times.size() and phase_time >= _ship_times[_ships_sent]:
+				_spawn_ship(tonight_beaches[_ships_sent % tonight_beaches.size()])
 				_ships_sent += 1
-			if phase_time >= NIGHT_LENGTH and _ships_sent >= NIGHT1_SHIPS.size() and _enemies().is_empty():
-				_win()
+			if phase_time >= Tweaks.night_length and _ships_sent >= _ship_times.size() and _enemies().is_empty():
+				_night_survived()
+			elif phase_time >= Tweaks.night_length + 40.0 and _ships_sent >= _ship_times.size():
+				# full daylight: the last raiders give up and run back to the sea
+				for r in raiders:
+					if is_instance_valid(r):
+						r.retreat()
+				raiders.clear()
+				for b in boats:
+					if is_instance_valid(b) and not b.sinking:
+						b.queue_free()
+				boats.clear()
+
+## A new day: the island partly grows back, new beaches are picked for tonight, and the day timer starts.
+## Everything you built, your stockpile and your tools stay.
+func _start_day(n: int) -> void:
+	day_number = n
+	phase = Phase.DAY
+	phase_time = 0.0
+	night_goal = 0.0
+	scouted = false
+	_crate_timer = 10.0
+	if n > 1:
+		_regrow()
+	# tonight's landing beaches, all different
+	var pool := range(BEACHES.size())
+	tonight_beaches = []
+	var count: int = mini(NIGHTS[n - 1].beaches, pool.size())
+	for k in count:
+		tonight_beaches.append(pool.pop_at(luck.randi() % pool.size()))
+	if _summary:
+		_summary.visible = false
+	if n == 1:
+		_show_message("DAY 1 OF 7\nTake the tools from the hut, gather what you can (F), and build your defences (1, 2, 3).\nScout from the lighthouse or the volcano. The Kordan come at dusk. Protect the radio.", 8.0)
+	else:
+		var more := "They will land on %d beaches at once tonight." % count if count > 1 else "Scout where they will land."
+		_show_message("DAY %d OF 7\nThe island grew back a little. %s" % [n, more], 6.0)
+
+## When each of tonight's ships sets out: spread over most of the night, a little random.
+func _plan_ships() -> void:
+	var n := maxi(1, roundi(NIGHTS[day_number - 1].ships * Tweaks.ship_scale))
+	var last := Tweaks.night_length * 0.8
+	_ship_times = []
+	for k in n:
+		var t := 6.0 + (last - 6.0) * (float(k) / maxf(1.0, n - 1.0))
+		_ship_times.append(maxf(2.0, t + luck.randf_range(-3.0, 3.0)))
+	_ship_times.sort()
 
 func _begin_dusk() -> void:
 	phase = Phase.DUSK
 	phase_time = 0.0
 	night_goal = 1.0
 	_cancel_build()
+	_take_snapshot()
+	_night_start = {"sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count}
 	if scouted:
-		_show_message("Dusk falls.\nThe Kordan are coming to the %s. Protect the radio!" % BEACH_NAMES[tonight_beach], 4.0)
+		_show_message("Dusk falls.\nThe Kordan are coming to the %s. Protect the radio!" % _beach_list(), 4.0)
 	else:
 		_show_message("Dusk falls.\nThe Kordan are coming, and you don't know where. Watch the sea!", 4.0)
 
-## Night 1: every ship heads for tonight's beach (the one you can scout by day).
+func _beach_list() -> String:
+	var names := []
+	for b in tonight_beaches:
+		names.append(BEACH_NAMES[b])
+	return " and the ".join(names)
+
+## A ship heads for one of tonight's beaches (the ones you can scout by day).
 func _spawn_ship(beach_index: int) -> void:
 	var goal: Vector2 = _dock_end if beach_index == DOCK_BEACH else BEACHES[beach_index]
 	var out := atan2(goal.y, goal.x) + luck.randf_range(-0.35, 0.35)   # come in from the open sea
@@ -928,14 +1040,119 @@ func _spawn_ship(beach_index: int) -> void:
 	b.sunk.connect(_on_boat_sunk)
 	boats.append(b)
 
-func _win() -> void:
+## Dawn: a summary of the night, then the next day (or, after the 7th night, rescue).
+func _night_survived() -> void:
 	phase = Phase.DAWN
 	night_goal = 0.0
-	_show_message("NIGHT 1 SURVIVED\nShips sunk: %d     Raiders stopped: %d     Radio: %d%%\n\n\"May natitira pa tayo.\"\nPress R to play again" % [sunk_count, raiders_stopped, int(radio.hp)], 9999.0)
+	_msg_time = 0.0
+	_msg.modulate.a = 0.0
+	var sunk: int = sunk_count - _night_start.get("sunk", 0)
+	var stopped: int = raiders_stopped - _night_start.get("stopped", 0)
+	var landed: int = landed_count - _night_start.get("landed", 0)
+	if day_number >= LAST_NIGHT:
+		_summary_label.text = "THE SEVENTH DAWN\n\nA ship's horn across the water: the coast guard is here.\nYou held Isla Dulo for seven nights.\n\nShips sunk: %d     Raiders stopped: %d     Radio: %d%%\n\n\"May natitira pa tayo.\"" % [sunk_count, raiders_stopped, int(radio.hp)]
+		_summary_button.text = "New game  (Ctrl+R)"
+	else:
+		_summary_label.text = "NIGHT %d SURVIVED\n\nShips sunk: %d     Ships that landed: %d     Raiders stopped: %d\nRadio: %d%%\n\n%d more night%s until rescue." % [day_number, sunk, landed, stopped, int(radio.hp), LAST_NIGHT - day_number, "" if LAST_NIGHT - day_number == 1 else "s"]
+		_summary_button.text = "Continue to Day %d  (Enter)" % (day_number + 1)
+	_summary.visible = true
+
+func _continue() -> void:
+	if day_number >= LAST_NIGHT:
+		get_tree().reload_current_scene()
+		return
+	_start_day(day_number + 1)
 
 func _lose() -> void:
 	phase = Phase.LOST
-	_show_message("THE RADIO WENT SILENT\nThe world no longer hears Isla Dulo.\n\nPress R to try again", 9999.0)
+	_show_message("THE RADIO WENT SILENT ON NIGHT %d\nThe world no longer hears Isla Dulo.\n\nR: try night %d again (from dusk)     Ctrl+R: new game" % [day_number, day_number], 9999.0)
+
+## Remember how things stood at dusk, so a lost night can be played again from there.
+func _take_snapshot() -> void:
+	var builds := []
+	for list in [torches, barricades, towers]:
+		for t in list:
+			if is_instance_valid(t):
+				var kind := "torch" if t is TorchPost else ("barricade" if t is Barricade else "tower")
+				builds.append([kind, t.position, t.rotation.y])
+	_snapshot = {"stock": stock.duplicate(), "carry": carry.duplicate(), "radio": radio.hp, "builds": builds,
+		"tanod": tanod.position, "sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count,
+		"scouted": scouted}
+
+## Play the lost night again: ships and raiders go, buildings and stock go back to how they were at dusk.
+func _retry_night() -> void:
+	if _snapshot.is_empty():
+		return
+	for b in boats:
+		if is_instance_valid(b):
+			b.queue_free()
+	boats.clear()
+	for r in raiders:
+		if is_instance_valid(r):
+			r.queue_free()
+	raiders.clear()
+	for t in torches:
+		if is_instance_valid(t):
+			t.queue_free()
+	for b in barricades:
+		if is_instance_valid(b):
+			paths.set_blocked(b.position, Structures.KINDS["barricade"].radius, false)
+			b.queue_free()
+	for t in towers:
+		if is_instance_valid(t):
+			t.queue_free()
+	torches.clear()
+	barricades.clear()
+	towers.clear()
+	for b in _snapshot.builds:
+		_make_structure(b[0], b[1], b[2])
+	stock = _snapshot.stock.duplicate()
+	carry = _snapshot.carry.duplicate()
+	stockpile.show_stock(stock)
+	radio.revive(_snapshot.radio)
+	tanod.position = _snapshot.tanod
+	sunk_count = _snapshot.sunk
+	raiders_stopped = _snapshot.stopped
+	landed_count = _snapshot.landed
+	scouted = _snapshot.scouted
+	_reload = 0.0
+	phase = Phase.DUSK
+	phase_time = 0.0
+	night_goal = 1.0
+	_night_start = {"sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count}
+	_show_message("NIGHT %d, AGAIN\nEverything is as it was at dusk." % day_number, 3.0)
+
+## Morning: bamboo grows back, some trees and stones too, the ore cave gives a little more,
+## and new driftwood washes up. (Crates keep coming by day as before.)
+func _regrow() -> void:
+	var grew := 0
+	for sp in _spawns:
+		var node = sp.node
+		var gone: bool = not is_instance_valid(node) or (node as ResourceNode).uses <= 0
+		if not gone:
+			if sp.kind == "ore":
+				(node as ResourceNode).uses = mini((node as ResourceNode).uses + 1, ResourceNode.KINDS.ore.uses)
+			continue
+		var chance := 1.0 if sp.kind == "bamboo" else (0.35 if sp.kind != "ore" else 1.0)
+		if luck.randf() > chance:
+			continue
+		if is_instance_valid(node):
+			node.queue_free()
+		var r := ResourceNode.new()
+		r.kind = sp.kind
+		r.variant = sp.variant
+		r.position = sp.position
+		r.rotation.y = sp.yaw
+		_add_interactable(r)
+		sp.node = r
+		grew += 1
+	for beach in BEACHES:
+		var d := Salvage.new()
+		d.kind = "wood"
+		d.contents = {"wood": 1}
+		d.position = hf.nearest_spot(beach.x + luck.randf_range(-5, 5), beach.y + luck.randf_range(-4, 4), 0.25, 1.0)
+		d.rotation.y = luck.randf() * TAU
+		_add_interactable(d)
 
 func _show_message(text: String, seconds: float) -> void:
 	_msg.text = text
@@ -945,19 +1162,19 @@ func _show_message(text: String, seconds: float) -> void:
 func _update_hud() -> void:
 	match phase:
 		Phase.DAY:
-			var land: String = ("Landing: " + BEACH_NAMES[tonight_beach]) if scouted else "Landing: ? (scout it)"
-			_hud.text = "DAY 1     Dusk in %s     %s" % [_clock(DAY_LENGTH - phase_time), land]
+			var land: String = "Landing: scouted (red lights)" if scouted else "Landing: ? (scout it)"
+			_hud.text = "DAY %d/7     Dusk in %s     %s" % [day_number, _clock(Tweaks.day_length - phase_time), land]
 		Phase.DUSK:
 			_hud.text = "DUSK"
 		Phase.NIGHT:
-			if phase_time < NIGHT_LENGTH:
-				_hud.text = "NIGHT 1     Dawn in %s" % _clock(NIGHT_LENGTH - phase_time)
+			if phase_time < Tweaks.night_length:
+				_hud.text = "NIGHT %d/7     Dawn in %s     Ships to come: %d" % [day_number, _clock(Tweaks.night_length - phase_time), _ship_times.size() - _ships_sent]
 			else:
-				_hud.text = "NIGHT 1     Dawn is near: stop the last of them"
+				_hud.text = "NIGHT %d/7     Dawn is near: stop the last of them" % day_number
 		Phase.DAWN:
 			_hud.text = "DAWN"
 		Phase.LOST:
-			_hud.text = "NIGHT 1"
+			_hud.text = "NIGHT %d/7" % day_number
 	var bow := "ready" if _reload <= 0.0 else "reloading"
 	var pile := []
 	for k in RESOURCE_KINDS:
@@ -972,7 +1189,7 @@ func _update_hud() -> void:
 	if has_tool("pickaxe"):
 		tool_list.append("piko")
 	var line1 := "Stockpile:  %s" % "    ".join(pile)
-	var line2 := "In hands: %s  (%d/%d)     Tools: %s" % [", ".join(hands) if not hands.is_empty() else "nothing", carried(), CARRY_LIMIT, ", ".join(tool_list) if not tool_list.is_empty() else "none (they're at the hut)"]
+	var line2 := "In hands: %s  (%d/%d)     Tools: %s" % [", ".join(hands) if not hands.is_empty() else "nothing", carried(), Tweaks.carry_limit, ", ".join(tool_list) if not tool_list.is_empty() else "none (they're at the hut)"]
 	var line3 := "Sunk %d     Raiders stopped %d     Crossbow: %s" % [sunk_count, raiders_stopped, bow]
 	_res_label.text = line1 + "\n" + line2 + ("\n" + line3 if phase != Phase.DAY else "")
 	_update_prompt()
@@ -1104,6 +1321,7 @@ func _scatter_resources(kind: String, count: int, grows_here: Callable, post: Ve
 		r.position = Vector3(x, h - 0.05, z)
 		r.rotation.y = rng.randf() * TAU
 		_add_interactable(r)
+		_spawns.append({"kind": kind, "variant": placed, "position": r.position, "yaw": r.rotation.y, "node": r})
 		spots.append(p)
 		placed += 1
 
@@ -1143,6 +1361,7 @@ func _place_ore_cave(post: Vector3, spots: Array) -> Vector3:
 	ore.kind = "ore"
 	ore.position = Vector3(at.x - up.x * 0.3, hf.at(at.x - up.x * 0.3, at.z - up.y * 0.3) - 0.05, at.z - up.y * 0.3)
 	_add_interactable(ore)
+	_spawns.append({"kind": "ore", "variant": 0, "position": ore.position, "yaw": 0.0, "node": ore})
 	return at
 
 ## What F would use right now: the closest thing in reach that has something to do.
@@ -1276,16 +1495,28 @@ func _update_prompt() -> void:
 ## Seen from the lighthouse or the mountain top: where tonight's ships are gathering.
 func scout() -> void:
 	scouted = true
-	_show_message("From up here you see dark sails gathering off the %s.\nThat's where they'll land tonight. Build your defences there." % BEACH_NAMES[tonight_beach], 7.0)
-	var goal: Vector2 = _dock_end if tonight_beach == DOCK_BEACH else BEACHES[tonight_beach]
+	var more := "" if tonight_beaches.size() == 1 else " They will split up and land on %d beaches." % tonight_beaches.size()
+	_show_message("From up here you see dark sails gathering off the %s.%s\nThat's where they'll land tonight. Build your defences there." % [_beach_list(), more], 7.0)
+	_clear_markers()
+	for b in tonight_beaches:
+		_landing_markers.append(_landing_marker(b))
+
+func _clear_markers() -> void:
+	for m in _landing_markers:
+		if is_instance_valid(m):
+			m.queue_free()
+	_landing_markers.clear()
+
+## A tall red light over a landing beach, seen from anywhere on the island.
+func _landing_marker(beach_index: int) -> Node3D:
+	var goal: Vector2 = _dock_end if beach_index == DOCK_BEACH else BEACHES[beach_index]
 	var spot := hf.nearest_spot(goal.x, goal.y, 0.2, 1.5)
-	if tonight_beach == DOCK_BEACH:
+	if beach_index == DOCK_BEACH:
 		spot = Vector3(_dock_start.x, hf.at(_dock_start.x, _dock_start.z), _dock_start.z)
-	# a tall red light over the beach, seen from anywhere on the island
-	_landing_marker = Node3D.new()
-	_landing_marker.position = spot
-	add_child(_landing_marker)
-	var pillar := MeshKit.cylinder(_landing_marker, 0.12, 0.12, 30.0, 8, MeshKit.glow("#ff3b30", 2.5), Vector3(0, 15.0, 0))
+	var m := Node3D.new()
+	m.position = spot
+	add_child(m)
+	var pillar := MeshKit.cylinder(m, 0.12, 0.12, 30.0, 8, MeshKit.glow("#ff3b30", 2.5), Vector3(0, 15.0, 0))
 	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pillar.transparency = 0.55
 	var l := Label3D.new()
@@ -1296,7 +1527,8 @@ func scout() -> void:
 	l.modulate = Color("#ff8a7a")
 	l.pixel_size = 0.012
 	l.position = Vector3(0, 3.0, 0)
-	_landing_marker.add_child(l)
+	m.add_child(l)
+	return m
 
 # ---- small helpers the island's things call (tools, hands, stockpile)
 
@@ -1316,7 +1548,7 @@ func carried() -> int:
 
 ## How many more he can hold.
 func room() -> int:
-	return CARRY_LIMIT - carried()
+	return Tweaks.carry_limit - carried()
 
 func carry_add(kind: String, n: int) -> void:
 	carry[kind] += n
@@ -1451,6 +1683,12 @@ func _place_build() -> void:
 	var at := _ghost.position
 	var turn := _ghost.rotation.y
 	_cancel_build()
+	_make_structure(kind, at, turn)
+	_float_text(at + Vector3(0, 2.0, 0), "%s built" % k.name, Color("#c8ffb0"))
+
+## Puts a torch, barricade or watchtower in the world (used when building, and when retrying a night).
+func _make_structure(kind: String, at: Vector3, turn: float) -> void:
+	var k: Dictionary = Structures.KINDS[kind]
 	var thing: Node3D = Structures.make(kind)
 	thing.position = at
 	thing.rotation.y = turn
@@ -1467,4 +1705,3 @@ func _place_build() -> void:
 		"tower":
 			(thing as Watchtower).game = self
 			towers.append(thing)
-	_float_text(at + Vector3(0, 2.0, 0), "%s built" % k.name, Color("#c8ffb0"))
