@@ -98,6 +98,13 @@ var _task_label := Label.new()
 var _page_panel: PanelContainer
 var _page_label := Label.new()
 var _wreck_spot := Vector3.ZERO
+var banca: Banca
+var boat_ride: Banca                # the banca he's rowing, or null when on foot
+var lapu_shrine: LapuShrine
+var _lapu_light: OmniLight3D
+var lapu_used := false              # Lapu-Lapu's spirit helps only once
+var crossbow_level := 0             # 1 after the workbench upgrade: faster reload
+var _map: MapScreen
 var tools := {}                     # "axe", "pickaxe" once taken from the hut
 var scouted := false                # has he seen where tonight's ships will land?
 var day_number := 1                 # which day / night of the seven
@@ -187,7 +194,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"turn_left": [KEY_Q], "turn_right": [KEY_E], "toggle_quality": [KEY_G], "tweaks": [KEY_F1],
-		"collect": [KEY_F], "build_1": [KEY_1], "build_2": [KEY_2], "build_3": [KEY_3],
+		"collect": [KEY_F], "build_1": [KEY_1], "build_2": [KEY_2], "build_3": [KEY_3], "build_4": [KEY_4], "map": [KEY_M],
 		"start_night": [KEY_N], "restart": [KEY_R], "cancel": [KEY_ESCAPE],
 	}
 	for action in keys:
@@ -414,9 +421,13 @@ func _build_dock(beach: Vector2) -> Vector3:
 	_dock_end = start + out * piece * 3.5
 	_dock_start = Vector3(start.x - out.x * 1.5, 0, start.y - out.y * 1.5)
 	var side := Vector2(-out.y, out.x)
-	var boat_at := start + out * piece * 2.6 + side * 1.6
-	var rowboat := _place("res://assets/kenney_pirate/boat-row-small.glb", Vector3(boat_at.x, WATER_LEVEL - 0.15, boat_at.y), yaw, 0.7)
-	_bobbers.append(rowboat)
+	var boat_at := start + out * piece * 3.0 + side * 1.8
+	banca = Banca.new()
+	banca.hf = hf
+	banca.water_y = WATER_LEVEL
+	banca.position = Vector3(boat_at.x, WATER_LEVEL - 0.15, boat_at.y)
+	banca.rotation.y = yaw
+	_add_interactable(banca)
 	var s := hf.nearest_spot(start.x - out.x * 2.0, start.y - out.y * 2.0, 0.2, 1.5)
 	_place("res://assets/kenney_pirate/crate.glb", s + Vector3(0.4, 0, 0.6), 0.3, 0.6)
 	_place("res://assets/kenney_pirate/barrel.glb", s + Vector3(-0.5, 0, 0.2), 0.0, 0.5)
@@ -457,6 +468,35 @@ func _build_lapu_lapu(at: Vector3) -> void:
 	l.omni_range = 3.0
 	l.position = Vector3(0, 0.9, 0.3)
 	g.add_child(l)
+	_lapu_light = l
+	# a small altar at the islet's landing place, by the water (the stone itself stands on the steep top)
+	var landing := at
+	var best := INF
+	for k in 160:
+		var a := k * 0.39
+		var r := 1.5 + k * 0.04
+		var x := at.x + cos(a) * r
+		var z := at.z + sin(a) * r
+		var h := hf.at(x, z)
+		if h > 0.2 and h < 1.6 and hf.slope(x, z) < 1.0 and hf.sea_dist(x, z) < 2.4:
+			var d := Vector2(x - at.x, z - at.z).length()
+			if d < best:
+				best = d
+				landing = Vector3(x, h, z)
+	lapu_shrine = LapuShrine.new()
+	lapu_shrine.position = landing
+	_add_interactable(lapu_shrine)
+	var altar := MeshKit.mat("#8f8a80")
+	MeshKit.box(self, Vector3(0.9, 0.5, 0.6), altar, landing + Vector3(0, 0.25, 0))
+	MeshKit.box(self, Vector3(1.1, 0.08, 0.75), altar, landing + Vector3(0, 0.54, 0))
+	for sx in [-0.35, 0.35]:
+		MeshKit.cylinder(self, 0.04, 0.04, 0.18, 6, MeshKit.mat("#f2ead6"), landing + Vector3(sx, 0.67, 0))
+		MeshKit.box(self, Vector3(0.05, 0.08, 0.05), MeshKit.glow("#ffc070", 3.0), landing + Vector3(sx, 0.8, 0))
+
+## Each offering makes the stone's crack glow brighter.
+func lapu_glow(n: int) -> void:
+	_lapu_light.light_energy = 0.8 + n * 1.2
+	_lapu_light.omni_range = 3.0 + n * 1.5
 
 func _parol(at: Vector3) -> void:
 	MeshKit.cylinder(self, 0.05, 0.06, 1.6, 5, MeshKit.mat("#a6914f"), at + Vector3(0, 0.8, 0))
@@ -719,10 +759,13 @@ func _build_screen_effects() -> void:
 	_page_panel.add_child(_page_label)
 	_page_panel.visible = false
 	hud_layer.add_child(_page_panel)
+	_map = MapScreen.new()
+	_map.game = self
+	hud_layer.add_child(_map)
 	_tweak_panel = TweakPanel.new()
 	hud_layer.add_child(_tweak_panel)
 	var help := Label.new()
-	help.text = "WASD walk    Q/E turn    wheel zoom    click a lit enemy to shoot    F use    G graphics    F1 tweaks"
+	help.text = "WASD walk    Q/E turn    wheel zoom    click a lit enemy to shoot    F use    M map    G graphics    F1 tweaks"
 	help.add_theme_font_size_override("font_size", 20)
 	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
@@ -758,6 +801,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_select_build("torch")
 	elif event.is_action_pressed("build_2"):
 		_select_build("barricade")
+	elif event.is_action_pressed("build_4"):
+		_select_build("wall")
+	elif event.is_action_pressed("map"):
+		_map.toggle()
 	elif event.is_action_pressed("build_3"):
 		_select_build("tower")
 	elif event.is_action_pressed("cancel"):
@@ -788,10 +835,16 @@ func _process(delta: float) -> void:
 
 	# walk relative to the camera, or keep working while F is held
 	var input := Input.get_vector("move_left", "move_right", "move_down", "move_up")
-	_target = _find_target()
-	if not _work(input, delta):
-		var axes := rig.ground_axes()
-		tanod.walk(axes[0] * input.y + axes[1] * input.x, delta)
+	if boat_ride:
+		_target = null
+		boat_ride.row(input, rig.ground_axes(), delta)
+		tanod.position = boat_ride.seat()
+		tanod.rotation.y = boat_ride.heading
+	else:
+		_target = _find_target()
+		if not _work(input, delta):
+			var axes := rig.ground_axes()
+			tanod.walk(axes[0] * input.y + axes[1] * input.x, delta)
 	_drop_off()
 	_update_crates(delta)
 
@@ -903,7 +956,7 @@ func nearest_enemy(from: Vector3, reach: float) -> Node3D:
 
 ## The tanod turns, fires his crossbow, and the bolt flies to the target.
 func _fire_at(target: Node3D) -> void:
-	_reload = Tweaks.crossbow_reload
+	_reload = Tweaks.crossbow_reload * (0.55 if crossbow_level > 0 else 1.0)
 	tanod.shoot_at(target.global_position)
 	fire_bolt(tanod.global_position + Vector3(0, 1.0, 0), target)
 
@@ -926,6 +979,7 @@ func _on_boat_landed(b: Boat) -> void:
 		at = hf.nearest_spot(at.x, at.z, 0.3, 2.0)
 	for k in Tweaks.raiders_per_ship:
 		var r := Raider.new()
+		r.scout = day_number >= 3 and k == 0      # from Night 3, one in each landing party is a fast scout
 		r.paths = paths
 		r.radio = radio
 		r.barricades = barricades
@@ -1044,6 +1098,8 @@ func _update_phase(delta: float) -> void:
 				_show_message("NIGHT %d\n%s" % [day_number, hint], 4.0)
 				_clear_markers()
 		Phase.NIGHT:
+			if day_number == LAST_NIGHT and not lapu_used and lapu_shrine.offerings >= LapuShrine.NEEDED and _radio_in_danger():
+				_lapu_rises()
 			while _ships_sent < _ship_times.size() and phase_time >= _ship_times[_ships_sent]:
 				_spawn_ship(tonight_beaches[_ships_sent % tonight_beaches.size()])
 				_ships_sent += 1
@@ -1173,11 +1229,11 @@ func _take_snapshot() -> void:
 	for list in [torches, barricades, towers]:
 		for t in list:
 			if is_instance_valid(t):
-				var kind := "torch" if t is TorchPost else ("barricade" if t is Barricade else "tower")
+				var kind := "torch" if t is TorchPost else ("tower" if t is Watchtower else ("wall" if (t as Barricade).stone else "barricade"))
 				builds.append([kind, t.position, t.rotation.y])
 	_snapshot = {"stock": stock.duplicate(), "carry": carry.duplicate(), "radio": radio.hp, "builds": builds,
 		"tanod": tanod.position, "sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count,
-		"scouted": scouted}
+		"scouted": scouted, "lapu_used": lapu_used}
 
 ## Play the lost night again: ships and raiders go, buildings and stock go back to how they were at dusk.
 func _retry_night() -> void:
@@ -1215,6 +1271,8 @@ func _retry_night() -> void:
 	raiders_stopped = _snapshot.stopped
 	landed_count = _snapshot.landed
 	scouted = _snapshot.scouted
+	lapu_used = _snapshot.lapu_used
+	boat_ride = null
 	_reload = 0.0
 	phase = Phase.DUSK
 	phase_time = 0.0
@@ -1298,7 +1356,7 @@ func _update_hud() -> void:
 	_res_label.text = line1 + "\n" + line2 + ("\n" + line3 if phase != Phase.DAY else "")
 	var t: Dictionary = TASKS[day_number - 1]
 	var task_text: String = ("TASK (done): " if task_done else "TASK: ") + t.task
-	_task_label.text = "%s\nTalaarawan pages: %d/7%s" % [task_text, pages_read.size(), "     Busog: working faster today" if busog else ""]
+	_task_label.text = "%s\nTalaarawan pages: %d/7     Offerings to Lapu-Lapu: %d/3%s     (M: map)" % [task_text, pages_read.size(), lapu_shrine.offerings, "     Busog: working faster today" if busog else ""]
 	_update_prompt()
 	_radio_bar.value = radio.hp
 	if _build_kind != "":
@@ -1307,9 +1365,10 @@ func _update_hud() -> void:
 	else:
 		var parts := []
 		var n := 1
-		for kind in ["torch", "barricade", "tower"]:
+		for kind in ["torch", "barricade", "tower", "wall"]:
 			var k: Dictionary = Structures.KINDS[kind]
-			parts.append("[%d] %s  (%s)" % [n, k.name, cost_text(k.cost)])
+			if day_number >= k.get("from_day", 1):
+				parts.append("[%d] %s  (%s)" % [n, k.name, cost_text(k.cost)])
 			n += 1
 		_build_label.text = "     ".join(parts) + "     (from the stockpile)"
 
@@ -1512,6 +1571,9 @@ func _find_target() -> Interactable:
 
 ## F pressed: instant things happen now; for the rest, holding F does the work (see _work).
 func _use() -> void:
+	if boat_ride:
+		_go_ashore()
+		return
 	if _target == null:
 		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "Nothing to use here", Color(1, 1, 1, 0.8))
 		return
@@ -1606,6 +1668,12 @@ func _crate_contents() -> Dictionary:
 
 ## The prompt at the bottom of the screen ("[F] Cut bamboo (hold)") and the work bar.
 func _update_prompt() -> void:
+	if boat_ride:
+		_prompt.visible = true
+		_work_bar.visible = false
+		_prompt.modulate = Color.WHITE
+		_prompt.text = "[F] Go ashore" if _shore_spot() != Vector3.INF else "Row with WASD. Get close to land to go ashore."
+		return
 	if _target == null or _build_kind != "":
 		_prompt.visible = false
 		_work_bar.visible = false
@@ -1623,6 +1691,77 @@ func _update_prompt() -> void:
 		_work_bar.value = _work_progress / maxf(0.01, _work_target.work_time(self)) * 100.0
 
 ## Seen from the lighthouse or the mountain top: where tonight's ships are gathering.
+# ---- the banca and Lapu-Lapu
+
+func board(b: Banca) -> void:
+	boat_ride = b
+	tanod.stop_work()
+	_cancel_build()
+	_show_message("In the banca. Row with WASD; press F near land to go ashore.", 3.0)
+
+## The nearest bit of land next to the banca where he can step off, or INF.
+func _shore_spot() -> Vector3:
+	var c := boat_ride.global_position
+	for r in [1.6, 2.4, 3.2, 4.0]:
+		for k in 16:
+			var a := k * TAU / 16.0
+			var x: float = c.x + cos(a) * r
+			var z: float = c.z + sin(a) * r
+			var h := hf.at(x, z)
+			if h > 0.15 and h < 4.5 and hf.slope(x, z) < 1.3 and not hf.is_lava(x, z):
+				return Vector3(x, h, z)
+	return Vector3.INF
+
+func _go_ashore() -> void:
+	var at := _shore_spot()
+	if at == Vector3.INF:
+		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "Too far from land", Color("#ffb0a0"))
+		return
+	boat_ride = null
+	tanod.position = at
+
+func _radio_in_danger() -> bool:
+	if radio.hp < 70.0:
+		return true
+	for r in raiders:
+		if is_instance_valid(r) and not r.dead and Vector2(r.position.x - radio.position.x, r.position.z - radio.position.z).length() < 10.0:
+			return true
+	return false
+
+## Night 7, with three offerings: the spirit of Lapu-Lapu rises at the radio and drives the Kordan off, once.
+func _lapu_rises() -> void:
+	lapu_used = true
+	_show_message("LAPU-LAPU'S SPIRIT STANDS WITH YOU\nThe old hero of the islands drives the Kordan back into the sea.", 6.0)
+	var spirit: Node3D = load("res://assets/kaykit_adventurers/Knight.glb").instantiate()
+	var glow := MeshKit.glow("#ffd27a", 2.5).duplicate()
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.albedo_color = Color(1.0, 0.82, 0.45, 0.55)
+	MeshKit.paint_all(spirit, glow)
+	spirit.position = radio.position + Vector3(1.5, 0, 1.5)
+	spirit.scale = Vector3.ONE * 0.2
+	add_child(spirit)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color("#ffd27a")
+	flash.omni_range = 40.0
+	flash.light_energy = 6.0
+	flash.position = spirit.position + Vector3(0, 4, 0)
+	add_child(flash)
+	var tw := spirit.create_tween()
+	tw.tween_property(spirit, "scale", Vector3.ONE * 2.4, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(5.0)
+	tw.tween_property(spirit, "scale", Vector3.ONE * 0.01, 1.5)
+	tw.tween_callback(spirit.queue_free)
+	var fl := flash.create_tween()
+	fl.tween_property(flash, "light_energy", 0.0, 6.0)
+	fl.tween_callback(flash.queue_free)
+	rig.shake(1.2)
+	for r in raiders.duplicate():
+		if is_instance_valid(r) and not r.dead:
+			r.hit()
+	for b in boats.duplicate():
+		if is_instance_valid(b) and not b.sinking:
+			b.hit()
+
 # ---- the story: tasks and pages
 
 ## The radio's task for today, with a gold light over the place it's about.
@@ -1808,6 +1947,12 @@ func _select_build(kind: String) -> void:
 	if phase == Phase.DAWN or phase == Phase.LOST:
 		return
 	var k: Dictionary = Structures.KINDS[kind]
+	if boat_ride:
+		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "Go ashore first", Color("#ffb0a0"))
+		return
+	if day_number < k.get("from_day", 1):
+		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "%s opens after the first night" % k.name, Color("#ffb0a0"))
+		return
 	if not can_afford(k.cost):
 		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "%s needs %s in the stockpile" % [k.name, cost_text(k.cost)], Color("#ffb0a0"))
 		return
@@ -1908,7 +2053,7 @@ func _make_structure(kind: String, at: Vector3, turn: float) -> void:
 	match kind:
 		"torch":
 			torches.append(thing as TorchPost)
-		"barricade":
+		"barricade", "wall":
 			barricades.append(thing)
 			paths.set_blocked(at, k.radius, true)
 			(thing as Barricade).broken.connect(func(b: Barricade) -> void:

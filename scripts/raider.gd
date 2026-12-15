@@ -17,6 +17,8 @@ var barricades: Array = []         # the game's list, so raiders can find what b
 var is_lit := false
 var targeted := false
 var dead := false
+## A scout: lighter, runs much faster (from Night 3). Model: KayKit Rogue without the hood.
+var scout := false
 
 var _route := PackedVector3Array()
 var _step := 0
@@ -26,8 +28,8 @@ var _ring_mat := StandardMaterial3D.new()
 var _doing := ""
 
 func _ready() -> void:
-	var body: Node3D = load("res://assets/kaykit_adventurers/Rogue_Hooded.glb").instantiate()
-	body.scale = Vector3.ONE * 0.72
+	var body: Node3D = load("res://assets/kaykit_adventurers/Rogue.glb" if scout else "res://assets/kaykit_adventurers/Rogue_Hooded.glb").instantiate()
+	body.scale = Vector3.ONE * (0.64 if scout else 0.72)
 	add_child(body)
 	_anim = CharacterAnims.attach(body)
 	# a ring at the feet when lit, so you know you can shoot it
@@ -91,7 +93,7 @@ func _process(delta: float) -> void:
 	if _step >= _route.size() and paths.height_at(position.x + d.normalized().x * 0.3, position.z + d.normalized().y * 0.3) - position.y > 0.6:
 		_play("general/Idle_A")      # something steep in the way: wait for the next path
 		return
-	var move := d.normalized() * Tweaks.raider_speed * delta
+	var move := d.normalized() * Tweaks.raider_speed * (1.7 if scout else 1.0) * delta
 	position.x += move.x
 	position.z += move.y
 	position.y = paths.height_at(position.x, position.z)

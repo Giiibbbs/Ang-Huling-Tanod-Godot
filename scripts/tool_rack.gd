@@ -34,20 +34,37 @@ static func pickaxe() -> Node3D:
 	p.scale = Vector3.ONE * 3.0
 	return p
 
+const UPGRADE_COST := {"iron": 2, "scrap": 2}
+
 func prompt(game) -> String:
 	if not game.has_tool("axe"):
 		return "Take the palakol (axe)"
 	if not game.has_tool("pickaxe"):
 		return "Take the piko (pickaxe)"
+	if game.crossbow_level == 0:
+		return "Upgrade the crossbow: faster reload (%s)" % game.cost_text(UPGRADE_COST)
 	return ""
 
-func work_time(_game) -> float:
-	return 0.4
+func blocked(game) -> String:
+	if game.has_tool("axe") and game.has_tool("pickaxe") and game.crossbow_level == 0:
+		if game.day_number < 2:
+			return "The workbench upgrade opens after the first night"
+		if not game.can_afford(UPGRADE_COST):
+			return "Needs %s in the stockpile" % game.cost_text(UPGRADE_COST)
+	return ""
+
+func work_time(game) -> float:
+	return 0.4 if not (game.has_tool("axe") and game.has_tool("pickaxe")) else 3.0
 
 func motion() -> String:
 	return "general/PickUp"
 
 func finish(game) -> void:
+	if game.has_tool("axe") and game.has_tool("pickaxe"):
+		if game.spend(UPGRADE_COST):
+			game.crossbow_level = 1
+			game.float_text(global_position + Vector3(0, 2.2, 0), "Crossbow upgraded: reloads much faster", Color("#fff1b0"))
+		return
 	var tool := "axe" if not game.has_tool("axe") else "pickaxe"
 	game.give_tool(tool)
 	(_axe if tool == "axe" else _pick).visible = false

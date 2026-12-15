@@ -45,6 +45,15 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.5: the banca, Lapu-Lapu, the map.**
+- **The banca** at the dock: press F to board, row with WASD around the coast, F near land to go ashore.
+- **Lapu-Lapu's islet** (south-east, only by banca): leave one offering a day at the altar (anything you carry).
+  With three, his spirit rises once on Night 7 when the radio is in danger and drives the Kordan away.
+- **Map (M)**: the whole island with every place, today's task, landing beaches, your banca and you.
+- **Scouts** from Night 3: one raider in each landing party is a fast scout (Rogue without the hood).
+- **Pader (key 4)**: a coral-stone wall, 3 stone + 1 wood, more than three times as strong as the Bakod. Opens after Night 1.
+- **Workbench upgrade**: faster crossbow reload (2 iron, 2 scrap), after Night 1.
+
 **v1.4: the island's places.** The empty middle of the island now has a story and a reason to go everywhere:
 - **Barangay ruins** (the open middle): abandoned nipa huts to search for wood and scrap, the sari-sari store,
   a basketball hoop, the well, and notes left behind.
@@ -124,6 +133,8 @@ try to land on the beaches.
 | R | Retry a lost night (from dusk) |
 | Ctrl+R | New game from Day 1 |
 | Enter | Continue at dawn |
+| M | Map of the island |
+| 4 | Build a Pader (stone wall), after Night 1 |
 | F1 | Tweak panel (balance the game while playing) |
 | G | Graphics: Low / Medium / High (saved; Low is for slower PCs) |
 
@@ -139,6 +150,7 @@ try to land on the beaches.
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
 | `scripts/radio.gd`, `raider.gd`, `island_paths.gd` | The radio, the raiders, and how raiders find their way |
 | `scripts/structures.gd`, `torch_post.gd`, `barricade.gd`, `watchtower.gd` | Things you build |
+| `scripts/banca.gd`, `lapu_shrine.gd`, `map_screen.gd` | The rowboat, the offerings altar, and the map (M) |
 | `scripts/places.gd` | The barangay ruins, kapilya, Spanish fort and mangroves (and the cannon and bell) |
 | `scripts/spot.gd`, `page.gd` | Simple "do something here" spots (repair, fish) and the journal pages |
 | `scripts/tweaks.gd`, `tweak_panel.gd` | The numbers that set difficulty, and the F1 panel to change them |
@@ -162,7 +174,7 @@ Built by Gabriel Gabiliño with AI assistance (Claude).
 
 - **Stylized Nature MegaKit** (free version) by [Quaternius](https://quaternius.com), CC0: trees, bushes, ferns, flowers, rocks, pebbles. Textures resized to 1024 px.
 - **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees, sea stacks, bamboo, stumps and the log pile.
-- **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), the raiders (Rogue, hooded), their animations, the crossbow and the axe.
+- **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), the raiders (Rogue hooded, and Rogue for scouts), Lapu-Lapu's spirit (Knight), their animations, the crossbow and the axe.
 - **Survival Kit** by [Kenney](https://kenney.nl), CC0: workbench, pickaxe, campfire, bedroll, barrel, logs, planks, stones and crates (colours adjusted).
 - **Particle Pack** by [Kenney](https://kenney.nl), CC0: fire, smoke, flare and splash images for the effects.
 - **Pirate Kit** (also the fort walls, tower and cannon) by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.

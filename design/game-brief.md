@@ -103,7 +103,7 @@ A tweak panel lets us tune it by playing.
 1. **v1.3 (done):** the night counter (Day/Night 1 to 7), carrying over between nights, the dawn summary,
    retry a night, and the tweak panel.
 2. **v1.4 (done):** the island's places, radio tasks, journal pages, fishing, the bell and the cannon.
-3. **v1.5:** the banca (row around the coast, reach Lapu-Lapu's islet), a map screen (M), the scout enemy,
+3. **v1.5 (done):** the banca (row around the coast, reach Lapu-Lapu's islet), a map screen (M), the scout enemy,
    stone wall, crossbow reload upgrade.
 4. **v1.6:** survivors (found in the ruins, chapel and mangroves), survivor huts and jobs.
 5. **v1.7:** Night 4 (brute, spike trap, range upgrade).
