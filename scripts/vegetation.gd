@@ -13,6 +13,10 @@ var keep_clear: Array = []
 var _taken := {}             # rough grid of used spots, so big things don't overlap
 const TILE := 28.0           # each kind is split into tiles this big, so off-screen tiles aren't drawn
 var small_plants: Array[MultiMeshInstance3D] = []   # flowers, ferns, pebbles: these get a draw distance
+## Every forest tree you can chop: {file, xf (its place, turn and size), copies: [[multimesh, index, part offset], ...]}.
+## Chopping hides its copies in the batch; growing back shows them again.
+var forest: Array = []
+const CHOPPABLE := ["trees", "mountain trees"]
 
 ## Fills the island. keep_clear: spots (Vector3) to leave empty, like the lighthouse.
 func populate(height_field: HeightField, random: RandomNumberGenerator, clear: Array) -> void:
@@ -26,6 +30,7 @@ func populate(height_field: HeightField, random: RandomNumberGenerator, clear: A
 		190, Vector2(0.33, 0.5), _inland, 2.6, true)
 	_scatter("mountain trees", [Q + "TwistedTree_1.gltf", Q + "TwistedTree_2.gltf", Q + "TwistedTree_3.gltf"],
 		35, Vector2(0.17, 0.24), _mountain_side, 2.6, true)
+	_scatter("bamboo", [K + "crops_bambooStageB.glb", K + "crops_bambooStageA.glb"], 40, Vector2(3.0, 3.8), _meadow, 1.6, true)
 	_scatter("bushes", [Q + "Bush_Common.gltf", Q + "Bush_Common_Flowers.gltf"], 280, Vector2(0.55, 0.95), _grassy, 1.2, false)
 	_scatter("ferns", [Q + "Fern_1.gltf", Q + "Plant_1.gltf", Q + "Plant_7.gltf"], 240, Vector2(0.5, 0.9), _grassy, 0.0, false)
 	_scatter("flowers", [Q + "Flower_3_Group.gltf", Q + "Flower_4_Group.gltf", Q + "Clover_1.gltf"], 320, Vector2(0.3, 0.5), _meadow, 0.0, false)
@@ -124,6 +129,12 @@ func _scatter(label: String, files: Array, count: int, size: Vector2, grows_here
 			by_tile[key].append(t)
 		for key in by_tile:
 			var list: Array = by_tile[key]
+			var entries: Array = []
+			if label in CHOPPABLE:
+				for t in list:
+					var e := {"file": files[k], "xf": t, "copies": []}
+					forest.append(e)
+					entries.append(e)
 			for part in variants[k]:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -131,6 +142,8 @@ func _scatter(label: String, files: Array, count: int, size: Vector2, grows_here
 				mm.instance_count = list.size()
 				for n in list.size():
 					mm.set_instance_transform(n, list[n] * part.offset)
+					if not entries.is_empty():
+						entries[n].copies.append([mm, n, part.offset])
 				var mmi := MultiMeshInstance3D.new()
 				mmi.name = "%s %d" % [label, k + 1]
 				mmi.multimesh = mm
@@ -219,3 +232,13 @@ static func single(path: String, sways := true) -> Node3D:
 		mi.transform = part.offset
 		n.add_child(mi)
 	return n
+
+## A forest tree is cut down: hide it in its batch (the falling tree is drawn on its own).
+static func hide_tree(e: Dictionary) -> void:
+	for c in e.copies:
+		(c[0] as MultiMesh).set_instance_transform(c[1], Transform3D(Basis().scaled(Vector3.ONE * 0.0001), (e.xf as Transform3D).origin))
+
+## It grew back.
+static func show_tree(e: Dictionary) -> void:
+	for c in e.copies:
+		(c[0] as MultiMesh).set_instance_transform(c[1], (e.xf as Transform3D) * (c[2] as Transform3D))

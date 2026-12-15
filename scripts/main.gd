@@ -277,6 +277,7 @@ func _build_props() -> void:
 	_vegetation.name = "Vegetation"
 	add_child(_vegetation)
 	_vegetation.populate(hf, rng, keep_clear)
+	_make_forest_choppable()
 
 	# grass, kept off paths around the buildings
 	_grass = TerrainBuilder.build_grass(hf, rng, 45000, keep_clear)
@@ -1133,16 +1134,20 @@ func _regrow() -> void:
 			if sp.kind == "ore":
 				(node as ResourceNode).uses = mini((node as ResourceNode).uses + 1, ResourceNode.KINDS.ore.uses)
 			continue
-		var chance := 1.0 if sp.kind == "bamboo" else (0.35 if sp.kind != "ore" else 1.0)
+		var chance := 0.35 if sp.kind != "ore" else 1.0
 		if luck.randf() > chance:
 			continue
 		if is_instance_valid(node):
 			node.queue_free()
 		var r := ResourceNode.new()
 		r.kind = sp.kind
-		r.variant = sp.variant
 		r.position = sp.position
-		r.rotation.y = sp.yaw
+		if sp.has("forest"):
+			r.forest_tree = sp.forest
+			Vegetation.show_tree(sp.forest)      # the tree is back in the forest
+		else:
+			r.variant = sp.variant
+			r.rotation.y = sp.yaw
 		_add_interactable(r)
 		sp.node = r
 		grew += 1
@@ -1292,14 +1297,21 @@ func _find_summit(post: Vector3) -> Vector3:
 ## Bamboo, trees to chop, boulders to break, and the iron-ore cave. Returns their spots.
 func _place_resources(post: Vector3) -> Array:
 	var spots: Array = []
-	_scatter_resources("bamboo", 14, func(x: float, z: float, h: float) -> bool:
-		return h > 0.7 and h < 3.0 and hf.slope(x, z) < 0.4 and hf.beach_at(x, z) < 0.2, post, spots)
-	_scatter_resources("tree", 16, func(x: float, z: float, h: float) -> bool:
-		return h > 1.0 and h < 5.0 and hf.slope(x, z) < 0.45 and hf.beach_at(x, z) < 0.15, post, spots)
+	# (trees to chop are the forest's own trees: see _make_forest_choppable)
 	_scatter_resources("stone", 10, func(x: float, z: float, h: float) -> bool:
 		return h > 2.5 and h < 8.0 and hf.slope(x, z) > 0.25 and hf.slope(x, z) < 0.85, post, spots)
 	spots.append(_place_ore_cave(post, spots))
 	return spots
+
+## Every tree in the forest can be chopped with the palakol: each gets an invisible "chop here" spot.
+func _make_forest_choppable() -> void:
+	for e in _vegetation.forest:
+		var r := ResourceNode.new()
+		r.kind = "tree"
+		r.forest_tree = e
+		r.position = (e.xf as Transform3D).origin
+		_add_interactable(r)
+		_spawns.append({"kind": "tree", "forest": e, "position": r.position, "node": r})
 
 func _scatter_resources(kind: String, count: int, grows_here: Callable, post: Vector3, spots: Array) -> void:
 	var placed := 0

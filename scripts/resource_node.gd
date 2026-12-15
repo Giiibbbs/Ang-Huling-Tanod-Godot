@@ -24,9 +24,11 @@ const TREES := ["res://assets/quaternius_nature/CommonTree_1.gltf", "res://asset
 const BAMBOO := ["res://assets/kenney_nature/crops_bambooStageB.glb", "res://assets/kenney_nature/crops_bambooStageA.glb"]
 const STUMP := "res://assets/kenney_nature/stump_round.glb"
 
-var kind := "bamboo"
+var kind := "tree"
 var uses := 0
 var variant := 0           # which model / shape, picked by whoever places it
+## Set for a tree that is part of the forest (drawn in a batch by Vegetation) instead of its own model.
+var forest_tree := {}
 var _body := Node3D.new()
 var _parts: Array[Node3D] = []   # bamboo stalks and rocks are removed one by one
 
@@ -47,9 +49,10 @@ func _ready() -> void:
 				_body.add_child(stalk)
 				_parts.append(stalk)
 		"tree":
-			var tree := Vegetation.single(TREES[variant % TREES.size()], true)
-			tree.scale = Vector3.ONE * (0.34 + 0.03 * (variant % 3))
-			_body.add_child(tree)
+			if forest_tree.is_empty():
+				var tree := Vegetation.single(TREES[variant % TREES.size()], true)
+				tree.scale = Vector3.ONE * (0.34 + 0.03 * (variant % 3))
+				_body.add_child(tree)
 		"stone":
 			var grey := MeshKit.mat("#8f8a80")
 			for i in 3:
@@ -103,7 +106,8 @@ func finish(game) -> void:
 	game.chips(global_position + Vector3(0, 0.9, 0), Color(k.chips))
 	if kind == "tree":
 		if uses > 0:
-			_wobble()
+			if forest_tree.is_empty():
+				_wobble()
 		else:
 			_fall(game)
 		return
@@ -131,6 +135,13 @@ func _fall(game) -> void:
 	var pivot := Node3D.new()
 	add_child(pivot)
 	pivot.rotation.y = yaw
+	if not forest_tree.is_empty():
+		# a forest tree: swap the batched copy for its own model so it can fall
+		Vegetation.hide_tree(forest_tree)
+		var tree := Vegetation.single(forest_tree.file, false)
+		var xf: Transform3D = forest_tree.xf
+		tree.transform = Transform3D(xf.basis, Vector3(0, xf.origin.y - global_position.y, 0))
+		_body.add_child(tree)
 	_body.reparent(pivot)
 	var tw := pivot.create_tween()
 	tw.tween_property(pivot, "rotation:x", PI / 2.0 - 0.15, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

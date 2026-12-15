@@ -15,8 +15,7 @@ beam, swaying grass and trees, fireflies, and a starry night sky.
 
 | Where | What you get | Needs |
 |---|---|---|
-| Bamboo clumps (lowlands) | wood | nothing (faster with the palakol) |
-| Trees (inland) | wood, 2 at a time; the tree falls | palakol |
+| Any tree in the forest | wood, 2 at a time; the tree falls and leaves a stump | palakol |
 | Boulders (mountain foot) | stone | piko |
 | The cave on the mountain | iron ore | piko |
 | The shipwreck (south-west beach) | scrap | nothing |
@@ -46,9 +45,12 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.3b: chop the real forest.** Every broadleaf and mountain tree in the forest can be chopped (palakol needed); about
+a third of them grow back each morning. Bamboo is now only scenery. Palms stay too.
+
 **v1.3: seven nights.** The whole game structure from `design/game-brief.md`: Day/Night 1 to 7, more ships each
 night and two or three landing beaches from Night 3, a dawn summary, the island partly growing back each morning
-(bamboo, some trees and stones, ore, driftwood), retrying a lost night from dusk (R), and the rescue ending at the
+(some trees and stones, ore, driftwood), retrying a lost night from dusk (R), and the rescue ending at the
 seventh dawn. **F1** opens a tweak panel with sliders for day/night length, ships, raider speed and damage, crossbow
 and watchtower, and carry limit (saved between games). New enemy types and survivors come next.
 
