@@ -66,8 +66,12 @@ func _ready() -> void:
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
 
+## The beach it is heading for. Land anywhere else (like the islets) is steered around.
+var goal := Vector2.INF
+
 ## Point the boat at a beach.
 func aim_at(target: Vector2) -> void:
+	goal = target
 	heading = (target - Vector2(position.x, position.z)).normalized()
 	rotation.y = -atan2(heading.y, heading.x)
 
@@ -82,14 +86,32 @@ func _process(delta: float) -> void:
 		if _sink_time > 2.0:
 			queue_free()
 		return
-	var next := Vector2(position.x, position.z) + heading * SPEED * delta
-	# land just ahead? then the boat has reached the beach
+	var here := Vector2(position.x, position.z)
+	# turn back toward the beach little by little (after going round an islet)
+	if goal != Vector2.INF:
+		var want := (goal - here).normalized()
+		var turned := heading.lerp(want, clampf(delta * 0.8, 0.0, 1.0)).normalized()
+		var look := here + turned * 4.0
+		if hf.at(look.x, look.y) < 0.15 or goal.distance_to(here) < 12.0:
+			heading = turned
+	var next := here + heading * SPEED * delta
+	# land just ahead? then the boat has reached the beach (or must steer round something)
 	var ahead := next + heading * 1.8   # the bow is about 1.5 ahead of the middle
 	var at_dock := dock_end != Vector2.INF and ahead.distance_to(dock_end) < 1.2
 	if at_dock or hf.at(ahead.x, ahead.y) > 0.2:
-		landed.emit(self)
-		queue_free()
+		if at_dock or goal == Vector2.INF or ahead.distance_to(goal) < 10.0:
+			landed.emit(self)
+			queue_free()
+			return
+		# not our beach (an islet, a headland): turn to whichever side is open water
+		var left := heading.rotated(0.5)
+		var right := heading.rotated(-0.5)
+		var l := here + left * 4.0
+		var r := here + right * 4.0
+		heading = heading.rotated(1.6 * delta if hf.at(l.x, l.y) < hf.at(r.x, r.y) else -1.6 * delta)
+		rotation.y = -atan2(heading.y, heading.x)
 		return
+	rotation.y = lerp_angle(rotation.y, -atan2(heading.y, heading.x), clampf(delta * 3.0, 0.0, 1.0))
 	position.x = next.x
 	position.z = next.y
 	position.y = WATER_Y + sin(_time * 2.0 + _phase) * 0.04

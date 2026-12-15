@@ -167,7 +167,7 @@ static func build_ground_smooth(hf: HeightField) -> ArrayMesh:
 ## Split into square tiles, so Godot only draws the tiles that are on screen and near the camera.
 const GRASS_TILE := 14.0
 
-static func build_grass(hf: HeightField, rng: RandomNumberGenerator, count: int, keep_clear: Array) -> Node3D:
+static func build_grass(hf: HeightField, rng: RandomNumberGenerator, count: int, keep_clear: Array, areas: Array = []) -> Node3D:
 	var tiles := {}          # Vector2i -> [transforms, tints]
 	var placed := 0
 	var tries := 0
@@ -179,6 +179,10 @@ static func build_grass(hf: HeightField, rng: RandomNumberGenerator, count: int,
 		if h < 0.62 or h > 7.0 or hf.slope(x, z) > 0.75 or hf.beach_at(x, z) > 0.3 or hf.near_lava(x, z):
 			continue
 		var clear := true
+		for a in areas:
+			if Vector2(x - a[0].x, z - a[0].z).length() < a[1]:
+				clear = false
+				break
 		for p in keep_clear:
 			if Vector2(x - p.x, z - p.z).length() < 1.2:
 				clear = false

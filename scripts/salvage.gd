@@ -6,7 +6,7 @@ extends Interactable
 
 const CRATE := "res://assets/kenney_pirate/crate.glb"
 
-var kind := "wood"          # "wood" (driftwood), "scrap" (the wreck) or "crate"
+var kind := "wood"          # "wood" (driftwood), "scrap" (the wreck), "crate", or "house" (a ruined house to search)
 var uses := 1
 ## What you get each time, like {"wood": 1} or {"scrap": 1, "wood": 1}.
 var contents := {"wood": 1}
@@ -51,6 +51,8 @@ func prompt(_game) -> String:
 			return "Pick up driftwood"
 		"scrap":
 			return "Search the wreck for scrap"
+		"house":
+			return "Search the ruined house"
 	return "Open the crate"
 
 func blocked(game) -> String:
@@ -65,7 +67,7 @@ func work_time(_game) -> float:
 	match kind:
 		"wood":
 			return 0.0
-		"scrap":
+		"scrap", "house":
 			return 1.6
 	return 0.8
 
@@ -79,6 +81,8 @@ func finish(game) -> void:
 		game.carry_add(k, contents[k])
 	if kind == "scrap" and uses <= 0:
 		game.float_text(at + Vector3(0, 0.6, 0), "the wreck is picked clean", Color(1, 1, 1, 0.8))
+	if uses <= 0 and kind == "house":
+		return       # the house stays; there's just nothing left in it
 	if uses <= 0 and kind != "scrap":
 		var tw := create_tween()
 		tw.tween_property(self, "scale", Vector3.ONE * 0.01, 0.3)

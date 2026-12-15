@@ -37,8 +37,37 @@ const NIGHTS := [
 
 # ---- the day: gathering
 # (carry limit: Tweaks.carry_limit)
-const RESOURCE_KINDS := ["wood", "stone", "scrap", "iron"]
-const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "iron": "iron"}
+const RESOURCE_KINDS := ["wood", "stone", "scrap", "iron", "fish"]
+const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "iron": "iron", "fish": "fish"}
+
+# ---- the story: the radio each morning gives a task, and journal pages are found around the island
+## One task per day. key: what finishes it (a page id, "scout", "cannon", "bell"); place: where its gold marker goes.
+const TASKS := [
+	{"radio": "This is the Coast Guard. We hear you, Isla Dulo. The storm blocks every boat: hold on for seven nights.",
+		"task": "Take your tools, gather, and scout where the Kordan will land.", "key": "scout", "place": "lighthouse", "reward": {}},
+	{"radio": "Fishermen on the mainland say Mang Isko never came home. His banca was last seen by the mangroves.",
+		"task": "Find Mang Isko's banca at the mangroves.", "key": "isko", "place": "mangroves", "reward": {"fish": 2}},
+	{"radio": "There's an old Spanish fort on your south point. Its cannon might still fire.",
+		"task": "Repair the cannon at the old Spanish fort.", "key": "cannon", "place": "fort", "reward": {"scrap": 2}},
+	{"radio": "If the kapilya bell rings, anyone hiding on the island will know someone is still there.",
+		"task": "Fix the bell at the kapilya.", "key": "bell", "place": "kapilya", "reward": {"wood": 4}},
+	{"radio": "The barangay hall kept a notice for every family. Find out what happened to your village.",
+		"task": "Search the barangay hall in the ruins.", "key": "kagawad", "place": "barangay", "reward": {"iron": 1, "scrap": 2}},
+	{"radio": "Years ago a Kordan ship wrecked on your south-west beach. Their captain's log may tell us what they want.",
+		"task": "Find the captain's log at the shipwreck.", "key": "captain", "place": "wreck", "reward": {"iron": 2}},
+	{"radio": "Last night, Tanod. We are close. Keep the radio on.",
+		"task": "Survive the last night.", "key": "", "place": "", "reward": {}},
+]
+## The Talaarawan: notes left around the island. Find all seven.
+const PAGES := {
+	"kagawad": ["Notice at the barangay hall", "TO ALL RESIDENTS OF ISLA DULO: a strong storm is coming. Everyone leaves for the mainland\non the morning bancas. Bring only what you can carry. The tanod stays to keep the lighthouse\nand the radio.\n                                                                                    — Kagawad Ramon"],
+	"nena": ["Note on the sari-sari store counter", "Utang list closed. Dark sails came at dawn: three, then five. They are not fishermen.\nIf you are reading this, I took the children to the boats. God keep our tanod.\n                                                                                    — Aling Nena"],
+	"isko": ["Mang Isko's note, tucked in his banca", "I saw where they anchor: behind the rocks, waiting for nights with no moon. They hate light.\nWhatever happens, keep the lighthouse burning. I'll hide in the roots until the boats come back.\n                                                                                    — Isko"],
+	"sacristan": ["Inside the kapilya", "When they landed I rang the bell so the people would run to the boats. They cut the rope.\nThe bell is still good; it only needs a new rope.\nKung may makarinig nito, huwag kang susuko. (If anyone hears this, don't give up.)\n                                                                                    — the sacristan"],
+	"plaque": ["Stone plaque at the fort", "BALUARTE DE ISLA DULO, 1789.\nBuilt by the people of the island to watch for raiders from the sea.\nWhen the watchmen lit their fires, the village knew to hide.\nThe island has always had a tanod."],
+	"captain": ["Kordan captain's log, water-stained", "Isla Dulo has the only radio between here and the shipping lanes. Silence it and no patrol\ncomes for a week. Then the island, its harbour and its fish are ours.\nThe old man in the lighthouse is alone. It will be easy."],
+	"lolo": ["Carved into the cave wall", "Lolo Andoy, tanod, 1974. My grandfather said the stone on the islet is where Lapu-Lapu's\nspirit rests. Bring him offerings, and on the darkest night he will stand with you.\nI never needed him. I hope you do not either."],
+}
 const CRATE_EVERY := Vector2(18.0, 30.0)  # seconds between crates washing ashore (by day)
 const MAX_CRATES := 3
 
@@ -57,8 +86,18 @@ var phase := Phase.DAY
 var phase_time := 0.0
 var _ships_sent := 0
 ## What is in the stockpile (building and repairs use this) and what is in the tanod's hands.
-var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0}
-var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0}
+var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "fish": 0}
+var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "fish": 0}
+var places: Places
+var pages_read: Array = []
+var task_done := false
+var busog := false                  # ate fish this morning: works faster today
+var fishing_spot: Spot
+var _task_marker: Node3D
+var _task_label := Label.new()
+var _page_panel: PanelContainer
+var _page_label := Label.new()
+var _wreck_spot := Vector3.ZERO
 var tools := {}                     # "axe", "pickaxe" once taken from the hut
 var scouted := false                # has he seen where tonight's ships will land?
 var day_number := 1                 # which day / night of the seven
@@ -269,6 +308,14 @@ func _build_props() -> void:
 	paths = IslandPaths.new(hf)
 	paths.add_deck(Vector3(_dock_end.x, 0, _dock_end.y), _dock_start, WATER_LEVEL + 0.55)
 	_place_salvage(wreck)
+	_wreck_spot = wreck
+	_add_page(wreck + Vector3(1.8, 0.1, -1.2), "captain")
+	places = Places.new()
+	places.game = self
+	places.hf = hf
+	places.name = "Places"
+	add_child(places)
+	places.build()
 	var keep_clear := [lighthouse.position, post, lapu_spot, dock_start, wreck, radio.position, stockpile.position, rack.position, _camp, _camp + Vector3(-1.6, 0, 0.4)]
 	keep_clear.append_array(_place_scout_points(post))
 	keep_clear.append_array(_place_resources(post))
@@ -276,11 +323,13 @@ func _build_props() -> void:
 	_vegetation = Vegetation.new()
 	_vegetation.name = "Vegetation"
 	add_child(_vegetation)
+	_vegetation.clear_areas = places.clear_areas
 	_vegetation.populate(hf, rng, keep_clear)
 	_make_forest_choppable()
 
 	# grass, kept off paths around the buildings
-	_grass = TerrainBuilder.build_grass(hf, rng, 45000, keep_clear)
+	var bare := [[places.spots.kapilya, 4.2], [places.spots.fort, 4.8]]
+	_grass = TerrainBuilder.build_grass(hf, rng, 45000, keep_clear, bare)
 	add_child(_grass)
 	_build_fireflies()
 
@@ -636,6 +685,40 @@ func _build_screen_effects() -> void:
 	sbox.add_child(_summary_button)
 	_summary.visible = false
 	hud_layer.add_child(_summary)
+	# the task line, under the resources
+	_task_label.position = Vector2(24, 150)
+	_task_label.add_theme_font_size_override("font_size", 19)
+	_task_label.add_theme_color_override("font_color", Color("#ffe27a"))
+	_task_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	_task_label.add_theme_constant_override("shadow_offset_x", 2)
+	_task_label.add_theme_constant_override("shadow_offset_y", 2)
+	hud_layer.add_child(_task_label)
+	# a journal page, read big
+	_page_panel = PanelContainer.new()
+	_page_panel.anchor_left = 0.5
+	_page_panel.anchor_right = 0.5
+	_page_panel.anchor_top = 0.5
+	_page_panel.anchor_bottom = 0.5
+	_page_panel.offset_left = -470
+	_page_panel.offset_right = 470
+	_page_panel.offset_top = -170
+	_page_panel.offset_bottom = 170
+	var pbg := StyleBoxFlat.new()
+	pbg.bg_color = Color("#efe3c4")
+	pbg.set_corner_radius_all(6)
+	pbg.border_color = Color("#a8884f")
+	pbg.set_border_width_all(3)
+	pbg.content_margin_left = 34
+	pbg.content_margin_right = 34
+	pbg.content_margin_top = 24
+	pbg.content_margin_bottom = 24
+	_page_panel.add_theme_stylebox_override("panel", pbg)
+	_page_label.add_theme_font_size_override("font_size", 20)
+	_page_label.add_theme_color_override("font_color", Color("#3a2a18"))
+	_page_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_page_panel.add_child(_page_label)
+	_page_panel.visible = false
+	hud_layer.add_child(_page_panel)
 	_tweak_panel = TweakPanel.new()
 	hud_layer.add_child(_tweak_panel)
 	var help := Label.new()
@@ -678,9 +761,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("build_3"):
 		_select_build("tower")
 	elif event.is_action_pressed("cancel"):
+		_page_panel.visible = false
 		_cancel_build()
 	elif event.is_action_pressed("collect"):
-		_use()
+		if _page_panel.visible:
+			_page_panel.visible = false
+		else:
+			_use()
 	elif event.is_action_pressed("start_night"):
 		if phase == Phase.DAY:
 			_begin_dusk()
@@ -992,11 +1079,20 @@ func _start_day(n: int) -> void:
 		tonight_beaches.append(pool.pop_at(luck.randi() % pool.size()))
 	if _summary:
 		_summary.visible = false
+	# breakfast: a fish from the stockpile makes the tanod work faster all day
+	busog = false
+	if n > 1 and stock.fish > 0:
+		stock.fish -= 1
+		busog = true
+	if fishing_spot:
+		fishing_spot.refill()
+	_set_task()
 	if n == 1:
-		_show_message("DAY 1 OF 7\nTake the tools from the hut, gather what you can (F), and build your defences (1, 2, 3).\nScout from the lighthouse or the volcano. The Kordan come at dusk. Protect the radio.", 8.0)
+		_show_message("DAY 1 OF 7\nRADIO: \"%s\"\nTake the tools from the workbench, gather (F), build (1, 2, 3), and scout. Protect the radio." % TASKS[0].radio, 9.0)
 	else:
 		var more := "They will land on %d beaches at once tonight." % count if count > 1 else "Scout where they will land."
-		_show_message("DAY %d OF 7\nThe island grew back a little. %s" % [n, more], 6.0)
+		var food := "You ate a fish: busog! You work faster today." if busog else "No fish for breakfast. (Fish at the mangroves: a full stomach makes you work faster.)"
+		_show_message("DAY %d OF 7\nRADIO: \"%s\"\n%s  %s" % [n, TASKS[n - 1].radio, food, more], 9.0)
 
 ## When each of tonight's ships sets out: spread over most of the night, a little random.
 func _plan_ships() -> void:
@@ -1040,6 +1136,9 @@ func _spawn_ship(beach_index: int) -> void:
 	b.landed.connect(_on_boat_landed)
 	b.sunk.connect(_on_boat_sunk)
 	boats.append(b)
+	if places.bell_ready:
+		places.ring_bell()
+		_show_message("The kapilya bell rings: a ship is heading for the %s!" % BEACH_NAMES[beach_index], 3.0)
 
 ## Dawn: a summary of the night, then the next day (or, after the 7th night, rescue).
 func _night_survived() -> void:
@@ -1197,6 +1296,9 @@ func _update_hud() -> void:
 	var line2 := "In hands: %s  (%d/%d)     Tools: %s" % [", ".join(hands) if not hands.is_empty() else "nothing", carried(), Tweaks.carry_limit, ", ".join(tool_list) if not tool_list.is_empty() else "none (they're at the hut)"]
 	var line3 := "Sunk %d     Raiders stopped %d     Crossbow: %s" % [sunk_count, raiders_stopped, bow]
 	_res_label.text = line1 + "\n" + line2 + ("\n" + line3 if phase != Phase.DAY else "")
+	var t: Dictionary = TASKS[day_number - 1]
+	var task_text: String = ("TASK (done): " if task_done else "TASK: ") + t.task
+	_task_label.text = "%s\nTalaarawan pages: %d/7%s" % [task_text, pages_read.size(), "     Busog: working faster today" if busog else ""]
 	_update_prompt()
 	_radio_bar.value = radio.hp
 	if _build_kind != "":
@@ -1303,6 +1405,21 @@ func _place_resources(post: Vector3) -> Array:
 	spots.append(_place_ore_cave(post, spots))
 	return spots
 
+func _in_place(p: Vector3) -> bool:
+	for a in places.clear_areas:
+		if Vector2(p.x - a[0].x, p.z - a[0].z).length() < a[1]:
+			return true
+	return false
+
+func add_interactable(thing: Interactable) -> void:
+	_add_interactable(thing)
+
+func _add_page(at: Vector3, id: String) -> void:
+	var pg := Page.new()
+	pg.id = id
+	pg.position = at
+	_add_interactable(pg)
+
 ## Every tree in the forest can be chopped with the palakol: each gets an invisible "chop here" spot.
 func _make_forest_choppable() -> void:
 	for e in _vegetation.forest:
@@ -1325,7 +1442,7 @@ func _scatter_resources(kind: String, count: int, grows_here: Callable, post: Ve
 		if not grows_here.call(x, z, h) or hf.near_lava(x, z):
 			continue
 		var p := Vector3(x, h, z)
-		if _too_close(p, spots, 5.0) or _too_close(p, busy, 6.0) or not _reachable(post, p):
+		if _too_close(p, spots, 5.0) or _too_close(p, busy, 6.0) or _in_place(p) or not _reachable(post, p):
 			continue
 		var r := ResourceNode.new()
 		r.kind = kind
@@ -1373,6 +1490,7 @@ func _place_ore_cave(post: Vector3, spots: Array) -> Vector3:
 	ore.kind = "ore"
 	ore.position = Vector3(at.x - up.x * 0.3, hf.at(at.x - up.x * 0.3, at.z - up.y * 0.3) - 0.05, at.z - up.y * 0.3)
 	_add_interactable(ore)
+	_add_page(Vector3(at.x - up.x * 1.2, hf.at(at.x - up.x * 1.2, at.z - up.y * 1.2) + 0.05, at.z - up.y * 1.2) + Vector3(0.8, 0, 0.5), "lolo")
 	_spawns.append({"kind": "ore", "variant": 0, "position": ore.position, "yaw": 0.0, "node": ore})
 	return at
 
@@ -1425,7 +1543,7 @@ func _work(input: Vector2, delta: float) -> bool:
 	if t != _work_target:
 		_work_target = t
 		_work_progress = 0.0
-	_work_progress += delta
+	_work_progress += delta * (1.4 if busog else 1.0)
 	tanod.work(t.focus(), t.tool_name(self), t.motion(), delta)
 	if _work_progress >= t.work_time(self):
 		_work_progress = 0.0
@@ -1505,8 +1623,76 @@ func _update_prompt() -> void:
 		_work_bar.value = _work_progress / maxf(0.01, _work_target.work_time(self)) * 100.0
 
 ## Seen from the lighthouse or the mountain top: where tonight's ships are gathering.
+# ---- the story: tasks and pages
+
+## The radio's task for today, with a gold light over the place it's about.
+func _set_task() -> void:
+	task_done = false
+	if _task_marker:
+		_task_marker.queue_free()
+		_task_marker = null
+	var t: Dictionary = TASKS[day_number - 1]
+	var at := _task_place(t.place)
+	if at != Vector3.INF:
+		_task_marker = _marker(at, Color("#ffd24a"), "TASK")
+
+func _task_place(place: String) -> Vector3:
+	match place:
+		"lighthouse":
+			return lighthouse.position
+		"wreck":
+			return _wreck_spot
+		"":
+			return Vector3.INF
+	return places.spots.get(place, Vector3.INF)
+
+## Something happened that might finish today's task (a page read, the cannon fixed...).
+func task_progress(key: String) -> void:
+	var t: Dictionary = TASKS[day_number - 1]
+	if task_done or key != t.key:
+		return
+	task_done = true
+	if _task_marker:
+		_task_marker.queue_free()
+		_task_marker = null
+	var reward: Dictionary = t.reward
+	for k in reward:
+		stock[k] += reward[k]
+	stockpile.show_stock(stock)
+	var got := (" The Coast Guard radios: supplies were left for you (%s, in the stockpile)." % cost_text(reward)) if not reward.is_empty() else ""
+	_show_message("TASK DONE\n%s%s" % [t.task, got], 6.0)
+
+## Read a journal page: it opens big on the screen (F or click to close).
+func read_page(id: String) -> void:
+	if not id in pages_read:
+		pages_read.append(id)
+	var pg: Array = PAGES[id]
+	_page_label.text = "%s\n\n%s\n\nTalaarawan: %d of 7 pages found          (F or Esc to close)" % [pg[0], pg[1], pages_read.size()]
+	_page_panel.visible = true
+	task_progress(id)
+
+## A tall coloured light with a label, seen from anywhere on the island.
+func _marker(at: Vector3, color: Color, text: String) -> Node3D:
+	var m := Node3D.new()
+	m.position = at
+	add_child(m)
+	var pillar := MeshKit.cylinder(m, 0.12, 0.12, 30.0, 8, MeshKit.glow(color.to_html(false), 2.5), Vector3(0, 15.0, 0))
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pillar.transparency = 0.55
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.font_size = 64
+	l.outline_size = 12
+	l.modulate = color.lightened(0.3)
+	l.pixel_size = 0.012
+	l.position = Vector3(0, 3.5, 0)
+	m.add_child(l)
+	return m
+
 func scout() -> void:
 	scouted = true
+	task_progress("scout")
 	var more := "" if tonight_beaches.size() == 1 else " They will split up and land on %d beaches." % tonight_beaches.size()
 	_show_message("From up here you see dark sails gathering off the %s.%s\nThat's where they'll land tonight. Build your defences there." % [_beach_list(), more], 7.0)
 	_clear_markers()
@@ -1564,7 +1750,7 @@ func room() -> int:
 
 func carry_add(kind: String, n: int) -> void:
 	carry[kind] += n
-	var colors := {"wood": Color("#ffd89a"), "stone": Color("#e6e2da"), "scrap": Color("#cfe3ff"), "iron": Color("#ffb48a")}
+	var colors := {"wood": Color("#ffd89a"), "stone": Color("#e6e2da"), "scrap": Color("#cfe3ff"), "iron": Color("#ffb48a"), "fish": Color("#a8e0ff")}
 	_float_text(tanod.global_position + Vector3(0, 2.2, 0), "+%d %s" % [n, RESOURCE_NAMES[kind]], colors[kind])
 	if room() <= 0:
 		_float_text(tanod.global_position + Vector3(0, 3.0, 0), "Hands full: back to the stockpile", Color("#fff1b0"))
@@ -1672,20 +1858,34 @@ func _update_ghost() -> void:
 	(_ghost_ring.material_override as StandardMaterial3D).albedo_color = Color(0.4, 1, 0.5, 0.8) if _ghost_ok else Color(1, 0.35, 0.3, 0.8)
 
 func _can_build_at(at: Vector3) -> bool:
+	return _build_problem(at) == ""
+
+## Why something can't be built here ("" = it can).
+func _build_problem(at: Vector3) -> String:
 	var k: Dictionary = Structures.KINDS[_build_kind]
-	if hf.at(at.x, at.z) < 0.3 or hf.slope(at.x, at.z) > 0.7:
-		return false
+	if hf.at(at.x, at.z) < 0.3 or hf.slope(at.x, at.z) > 0.7 or hf.is_lava(at.x, at.z):
+		return "Can't build there: too steep, or in the water"
 	if Vector2(at.x - tanod.position.x, at.z - tanod.position.z).length() > 10.0:
-		return false
-	var others: Array = [stockpile] + torches + barricades + towers + interactables
-	for o in others:
+		return "Too far: walk closer to where you want to build"
+	if _in_place(at) and places.spots.values().any(func(c: Vector3) -> bool: return Vector2(at.x - c.x, at.z - c.z).length() < 5.0):
+		return "Can't build inside the ruins, the chapel or the fort"
+	for o in interactables:
+		if not is_instance_valid(o):
+			continue
+		if o is ResourceNode and (o as ResourceNode).uses <= 0:
+			continue          # a stump doesn't get in the way
+		var near: float = k.radius + (0.6 if o is ResourceNode else 1.0)
+		if Vector2(at.x - o.position.x, at.z - o.position.z).length() < near:
+			return "A tree is in the way: chop it first" if o is ResourceNode and (o as ResourceNode).kind == "tree" else "Something is in the way"
+	for o in [stockpile] + torches + barricades + towers:
 		if is_instance_valid(o) and Vector2(at.x - o.position.x, at.z - o.position.z).length() < k.radius + 1.0:
-			return false
-	return true
+			return "Too close to something you built"
+	return ""
 
 func _place_build() -> void:
 	if not _ghost_ok or _ghost == null:
-		_float_text(tanod.global_position + Vector3(0, 2.2, 0), "Can't build there", Color("#ffb0a0"))
+		var why := _build_problem(_ghost.position) if _ghost else "Can't build there"
+		_float_text(tanod.global_position + Vector3(0, 2.2, 0), why if why != "" else "Can't build there", Color("#ffb0a0"))
 		return
 	var kind := _build_kind
 	var k: Dictionary = Structures.KINDS[kind]

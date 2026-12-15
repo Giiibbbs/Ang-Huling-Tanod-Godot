@@ -36,7 +36,7 @@ You lose if the radio goes silent. You can retry that night.
 | 3 | **Two beaches at once.** New enemy: **scout**, fast and fragile. | Spike trap, survivor hut |
 | 4 | New enemy: **brute**, needs 2 hits and smashes barricades fast. | Longer crossbow range, lamp upgrade 2 |
 | 5 | **The volcano erupts.** Lava flows down, cutting paths and lighting the north. | Fire bolts (one shot hits a small area) |
-| 6 | New ship: **fire-arrow ship**, shoots your buildings from the sea until sunk. Three beaches. | Cannon on the cliff |
+| 6 | New ship: **fire-arrow ship**, shoots your buildings from the sea until sunk. Three beaches. | (the fort cannon came earlier, Day 3) |
 | 7 | **The Kordan captain's ship** (boss) plus every enemy type. Rescue at dawn. | (the end) |
 
 ## Survivors and the village
@@ -55,6 +55,23 @@ You lose if the radio goes silent. You can retry that night.
 - **Better crossbow:** faster reload, longer range, then fire bolts.
 - **Lighthouse:** a second lamp upgrade.
 - You unlock them at the **workbench**, using iron and scrap. You pick what to get first, so each game can go differently.
+
+## Places on the island (v1.4)
+
+| Place | Where | What's there |
+|---|---|---|
+| Camp and hut | east | radio, stockpile, workbench, campfire |
+| Barangay ruins | the middle | ruined houses to search, sari-sari store, 2 journal pages |
+| Kapilya | west hill | the bell (rings when ships come), a journal page |
+| Old Spanish fort | south headland | the cannon (fires at ships), a stone plaque |
+| Mangroves and pond | near the camp | fishing (food: busog), Mang Isko's banca |
+| Lighthouse | NE cliff | scouting, lamp upgrade |
+| Volcano and cave | north | iron ore, Lolo Andoy's carving, scouting from the rim |
+| Shipwreck | SW beach | scrap, the Kordan captain's log |
+| Lapu-Lapu's islet | SE | offerings for Night 7 (to come, with the banca) |
+
+**Daily radio tasks:** Day 1 scout, Day 2 find Mang Isko's banca, Day 3 repair the fort cannon, Day 4 fix the kapilya
+bell, Day 5 search the barangay hall, Day 6 find the captain's log, Day 7 survive.
 
 ## Look and feel
 
@@ -85,9 +102,11 @@ A tweak panel lets us tune it by playing.
 
 1. **v1.3 (done):** the night counter (Day/Night 1 to 7), carrying over between nights, the dawn summary,
    retry a night, and the tweak panel.
-2. **v1.4:** Nights 2–3 (more ships, two beaches, the scout), stone wall, crossbow reload upgrade.
-3. **v1.5:** survivors, survivor huts and jobs.
-4. **v1.6:** Night 4 (brute, spike trap, range upgrade).
-5. **v1.7:** Night 5, the eruption.
-6. **v1.8:** Nights 6–7 (fire-arrow ship, cannon, captain boss, rescue ending).
-7. **Then:** menus, saving, sound.
+2. **v1.4 (done):** the island's places, radio tasks, journal pages, fishing, the bell and the cannon.
+3. **v1.5:** the banca (row around the coast, reach Lapu-Lapu's islet), a map screen (M), the scout enemy,
+   stone wall, crossbow reload upgrade.
+4. **v1.6:** survivors (found in the ruins, chapel and mangroves), survivor huts and jobs.
+5. **v1.7:** Night 4 (brute, spike trap, range upgrade).
+6. **v1.8:** Night 5, the eruption.
+7. **v1.9:** Nights 6–7 (fire-arrow ship, captain boss, Lapu-Lapu's help, rescue ending).
+8. **Then:** menus, saving, sound.

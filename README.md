@@ -45,6 +45,16 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.4: the island's places.** The empty middle of the island now has a story and a reason to go everywhere:
+- **Barangay ruins** (the open middle): abandoned nipa huts to search for wood and scrap, the sari-sari store,
+  a basketball hoop, the well, and notes left behind.
+- **Kapilya** (the west hill): the whitewashed chapel. Fix its bell (2 scrap) and it rings whenever a ship sets out.
+- **Old Spanish fort** (the south headland): repair its cannon (3 stone, 2 scrap, 1 iron) and it fires at ships in range.
+- **Mangroves** (the pond): fish (3 a day). A fish from the stockpile at breakfast makes you **busog**: you work faster all day.
+- **Morning radio tasks**: each day the Coast Guard gives a task (gold light on the map) with supplies as a reward.
+- **The Talaarawan**: 7 journal pages around the island tell what happened to Isla Dulo.
+- Ships now steer around islets instead of landing on them. Building tells you why it can't (e.g. a tree is in the way).
+
 **v1.3b: chop the real forest.** Every broadleaf and mountain tree in the forest can be chopped (palakol needed); about
 a third of them grow back each morning. Bamboo is now only scenery. Palms stay too.
 
@@ -129,6 +139,8 @@ try to land on the beaches.
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
 | `scripts/radio.gd`, `raider.gd`, `island_paths.gd` | The radio, the raiders, and how raiders find their way |
 | `scripts/structures.gd`, `torch_post.gd`, `barricade.gd`, `watchtower.gd` | Things you build |
+| `scripts/places.gd` | The barangay ruins, kapilya, Spanish fort and mangroves (and the cannon and bell) |
+| `scripts/spot.gd`, `page.gd` | Simple "do something here" spots (repair, fish) and the journal pages |
 | `scripts/tweaks.gd`, `tweak_panel.gd` | The numbers that set difficulty, and the F1 panel to change them |
 | `design/game-brief.md` | The plan for the whole game |
 | `scripts/interactable.gd` | The base for everything F works on (prompt, hold time, tool, result) |
@@ -153,5 +165,5 @@ Built by Gabriel Gabiliño with AI assistance (Claude).
 - **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), the raiders (Rogue, hooded), their animations, the crossbow and the axe.
 - **Survival Kit** by [Kenney](https://kenney.nl), CC0: workbench, pickaxe, campfire, bedroll, barrel, logs, planks, stones and crates (colours adjusted).
 - **Particle Pack** by [Kenney](https://kenney.nl), CC0: fire, smoke, flare and splash images for the effects.
-- **Pirate Kit** by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.
+- **Pirate Kit** (also the fort walls, tower and cannon) by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.
 - Everything else (island, water, sky, lighthouse, hut) is made in code.

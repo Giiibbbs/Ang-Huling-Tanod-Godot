@@ -10,6 +10,7 @@ const K := "res://assets/kenney_nature/"
 var hf: HeightField
 var rng: RandomNumberGenerator
 var keep_clear: Array = []
+var clear_areas: Array = []  # [centre Vector3, radius]: whole places to keep free (ruins, chapel, fort)
 var _taken := {}             # rough grid of used spots, so big things don't overlap
 const TILE := 28.0           # each kind is split into tiles this big, so off-screen tiles aren't drawn
 var small_plants: Array[MultiMeshInstance3D] = []   # flowers, ferns, pebbles: these get a draw distance
@@ -153,6 +154,9 @@ func _scatter(label: String, files: Array, count: int, size: Vector2, grows_here
 				add_child(mmi)
 
 func _blocked(x: float, z: float) -> bool:
+	for a in clear_areas:
+		if Vector2(x - a[0].x, z - a[0].z).length() < a[1]:
+			return true
 	for p in keep_clear:
 		if Vector2(x - p.x, z - p.z).length() < 2.6:
 			return true
