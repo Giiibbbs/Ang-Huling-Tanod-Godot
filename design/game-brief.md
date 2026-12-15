@@ -1,0 +1,92 @@
+# Ang Huling Tanod: game brief
+
+*Draft 1, 15 Dec 2026. Read it, change anything, then we build from it.*
+
+## The game in one line
+
+The last watchman (tanod) of a small Philippine island keeps the radio alive for **7 nights**, until rescue
+arrives at the final dawn. By day you gather, build and rescue survivors. By night the Kordan raiders come by sea.
+
+## The story
+
+- A storm cut the island off. The village fled, and one tanod stayed behind with the lighthouse and the old radio.
+- On Night 1 the radio reaches the coast guard: *"Hold on for seven nights. We're coming."*
+- The Kordan, sea raiders, want the island and want the radio silent, so nobody comes.
+- Each day you find survivors who hid on the island. They join you, and the camp grows into a village again.
+- **Night 5:** the volcano wakes up and erupts. The island changes.
+- **Night 7:** the Kordan captain comes himself. Survive it, and at dawn the rescue ship's horn sounds. You win.
+- *(Open: where the Lapu-Lapu stone fits. Maybe a secret, or a bonus on the last night.)*
+
+## One day and one night (the loop)
+
+1. **Day (3:30):** gather (wood, stone, scrap, iron), carry it to the stockpile, scout the landing beach,
+   build defences, rescue survivors, and unlock new things at the workbench.
+2. **Dusk:** a warning, and a last chance to build.
+3. **Night (2:30):** ships come. Light them, shoot them, defend the radio. Repair it with scrap.
+4. **Dawn:** a short summary (sunk, stopped, radio health), then the next day. Buildings stay up between nights.
+
+You lose if the radio goes silent. You can retry that night.
+
+## The 7 nights
+
+| Night | What's new | Unlocks after |
+|---|---|---|
+| 1 | One beach, a few ships. Learn to light and shoot. *(done)* | Stone wall (Pader) |
+| 2 | More ships. The first survivor is found by day. | Faster crossbow reload |
+| 3 | **Two beaches at once.** New enemy: **scout**, fast and fragile. | Spike trap, survivor hut |
+| 4 | New enemy: **brute**, needs 2 hits and smashes barricades fast. | Longer crossbow range, lamp upgrade 2 |
+| 5 | **The volcano erupts.** Lava flows down, cutting paths and lighting the north. | Fire bolts (one shot hits a small area) |
+| 6 | New ship: **fire-arrow ship**, shoots your buildings from the sea until sunk. Three beaches. | Cannon on the cliff |
+| 7 | **The Kordan captain's ship** (boss) plus every enemy type. Rescue at dawn. | (the end) |
+
+## Survivors and the village
+
+- By day you find one survivor (sometimes two) in a new spot: the cave, a raft, the wreck, a hut in the jungle.
+  Walk them home, and they need a **survivor hut** (built from wood).
+- Give each one a job:
+  - **Gatherer:** brings wood or stone to the stockpile by day.
+  - **Builder:** repairs barricades and the radio at night.
+  - **Guard:** stands with a torch at a spot and shoots slowly.
+- The camp grows into a small village: huts, a cooking fire, parols. That's the cozy part.
+
+## Unlocks
+
+- **New buildings:** stone wall, spike trap, survivor hut, cannon.
+- **Better crossbow:** faster reload, longer range, then fire bolts.
+- **Lighthouse:** a second lamp upgrade.
+- You unlock them at the **workbench**, using iron and scrap. You pick what to get first, so each game can go differently.
+
+## Look and feel
+
+Cozy, stylized HD (what we have now). Warm days, dark nights lit by fire, lanterns and the lighthouse beam.
+Filipino island life: nipa huts, bamboo, parols, bancas.
+
+## How hard
+
+Night 1 is a tutorial you should win. Nights 2–4 need a plan. Nights 5–7 should be close calls.
+A tweak panel lets us tune it by playing.
+
+## Saved for later (not now)
+
+- Sound and music (after the nights work)
+- Start menu, pause menu, settings, saving between sessions
+- Tagalog/English language switch
+- Endless mode after Night 7
+- Controller support
+
+## Open questions
+
+1. Do resources regrow each day? Suggestion: bamboo regrows, trees and stones slowly, crates keep coming.
+2. Where does the Lapu-Lapu stone fit?
+3. Should survivors be able to die at night?
+
+## Build order (suggested)
+
+1. **v1.3:** the night counter (Day/Night 1 to 7), carrying over between nights, the dawn summary,
+   retry a night, and the tweak panel.
+2. **v1.4:** Nights 2–3 (more ships, two beaches, the scout), stone wall, crossbow reload upgrade.
+3. **v1.5:** survivors, survivor huts and jobs.
+4. **v1.6:** Night 4 (brute, spike trap, range upgrade).
+5. **v1.7:** Night 5, the eruption.
+6. **v1.8:** Nights 6–7 (fire-arrow ship, cannon, captain boss, rescue ending).
+7. **Then:** menus, saving, sound.
