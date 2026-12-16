@@ -69,6 +69,12 @@ func _draw() -> void:
 	_label(game._wreck_spot, "Shipwreck", Color("#d8d0c0"), font)
 	_label(game.lapu_shrine.position, "Lapu-Lapu", Color("#ffd27a"), font)
 	_label(game.banca.position, "Banca", Color("#cfe3ff"), font)
+	# survivors still hiding: a gold question mark
+	for sv in game.survivors:
+		if sv.state == "hiding":
+			var m := _to_map(sv.global_position)
+			draw_circle(m, 11, Color("#ffd24a"))
+			draw_string(font, m + Vector2(-5, 7), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#3a2a10"))
 	# today's task
 	var t: Dictionary = game.TASKS[game.day_number - 1]
 	var at: Vector3 = game._task_place(t.place)

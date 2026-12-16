@@ -19,6 +19,9 @@ var targeted := false
 var dead := false
 ## A scout: lighter, runs much faster (from Night 3). Model: KayKit Rogue without the hood.
 var scout := false
+## The villagers at the camp: raiders who come close go for them.
+var survivors: Array = []
+const SURVIVOR_DAMAGE := 25.0       # per second
 
 var _route := PackedVector3Array()
 var _step := 0
@@ -64,6 +67,25 @@ func _process(delta: float) -> void:
 	if dead:
 		return
 	_ring_mat.albedo_color.a = (0.6 + sin(Time.get_ticks_msec() * 0.012) * 0.3) if is_lit else 0.0
+	# a villager close by? go for them first
+	var sv = _survivor_near(4.0)
+	if sv != null:
+		var dv := Vector2(sv.position.x - position.x, sv.position.z - position.z)
+		_face(dv)
+		if dv.length() < 1.3:
+			_play("general/Use_Item")
+			sv.damage(SURVIVOR_DAMAGE * delta)
+		elif _barricade_in_reach() == null:
+			var mv := dv.normalized() * Tweaks.raider_speed * (1.7 if scout else 1.0) * delta
+			position.x += mv.x
+			position.z += mv.y
+			position.y = paths.height_at(position.x, position.z)
+			_play("move/Running_A")
+		else:
+			var w := _barricade_in_reach()
+			_play("general/Use_Item")
+			w.damage(BARRICADE_DAMAGE * delta)
+		return
 	var to_radio := Vector2(radio.global_position.x - position.x, radio.global_position.z - position.z)
 	if to_radio.length() < ATTACK_RANGE:
 		_face(to_radio)
@@ -113,6 +135,12 @@ func retreat() -> void:
 func _face(d: Vector2) -> void:
 	if d.length() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.y), 0.2)
+
+func _survivor_near(r: float):
+	for s in survivors:
+		if is_instance_valid(s) and (s.state == "camp" or s.state == "following") and Vector2(s.position.x - position.x, s.position.z - position.z).length() < r:
+			return s
+	return null
 
 func _barricade_in_reach() -> Node3D:
 	for b in barricades:

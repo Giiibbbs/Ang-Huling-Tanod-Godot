@@ -43,6 +43,19 @@ const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "ir
 ## Food, in the order it's eaten at breakfast.
 const FOOD := ["fish", "coconut", "kamote", "gabi", "rice"]
 const SANDBAG_COST := {"sand": 6}
+## The villagers hiding on the island: one more can be found each day from Day 2.
+const SURVIVORS := [
+	{"name": "Mang Isko", "model": "Barbarian", "day": 2, "place": "mangroves",
+		"story": "Salamat, tanod! I've hidden in the mangrove roots since the raid. I can fish, farm, anything. Just give me a roof."},
+	{"name": "Lito", "model": "Mage", "day": 3, "place": "kapilya",
+		"story": "I'm Lito, the sacristan. I stayed to look after the kapilya. Let me help you keep the radio going."},
+	{"name": "Aling Nena", "model": "Mage", "day": 4, "place": "barangay",
+		"story": "Anak, you came! My store is gone, but I can still carry, count and cook."},
+	{"name": "Jun", "model": "Barbarian", "day": 5, "place": "fort",
+		"story": "I hid in the old fort's tower. I'm a karpintero: I can build anything you need."},
+	{"name": "Tess", "model": "Knight", "day": 6, "place": "wreck",
+		"story": "The last banca overturned. I swam to the old wreck and waited. You're the first light I've seen in days."},
+]
 
 # ---- the story: the radio each morning gives a task, and journal pages are found around the island
 ## One task per day. key: what finishes it (a page id, "scout", "cannon", "bell"); place: where its gold marker goes.
@@ -95,6 +108,11 @@ var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "sand": 0, "fish": 0
 var farm: Farm
 var _ore_pos := Vector3.ZERO
 var _palisade_slots: Array = []      # PalisadeSlot, in a ring around the camp
+var survivors: Array = []            # Survivor
+var hut_slots: Array = []            # HutSlot, inside the palisade
+var camp_center := Vector3.ZERO
+var _camp_radius := 9.0
+var _lost: Array = []                # names of survivors killed
 var places: Places
 var pages_read: Array = []
 var task_done := false
@@ -323,6 +341,7 @@ func _build_props() -> void:
 	paths.add_deck(Vector3(_dock_end.x, 0, _dock_end.y), _dock_start, WATER_LEVEL + 0.55)
 	_place_salvage(wreck)
 	_plan_palisade([post, radio.position, stockpile.position, rack.position, _camp])
+	_plan_huts([post, radio.position, stockpile.position, rack.position, _camp, _camp + Vector3(-1.6, 0, 0.4)])
 	_place_sandbags()
 	_wreck_spot = wreck
 	_add_page(wreck + Vector3(1.8, 0.1, -1.2), "captain")
@@ -347,7 +366,7 @@ func _build_props() -> void:
 	farm.name = "Farm"
 	add_child(farm)
 	farm.build(stockpile.position, places.spots.mangroves, _ore_pos)
-	_vegetation.clear_areas = places.clear_areas + farm.clear_areas
+	_vegetation.clear_areas = places.clear_areas + farm.clear_areas + [[camp_center, _camp_radius - 0.6]]
 	_vegetation.populate(hf, rng, keep_clear)
 	farm.add_palms(_vegetation.palm_spots)
 	_make_forest_choppable()
@@ -1007,6 +1026,7 @@ func _on_boat_landed(b: Boat) -> void:
 		r.paths = paths
 		r.radio = radio
 		r.barricades = barricades
+		r.survivors = survivors
 		r.position = at + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
 		r.position.y = paths.height_at(r.position.x, r.position.z)
 		add_child(r)
@@ -1171,6 +1191,8 @@ func _start_day(n: int) -> void:
 				break
 		if farm:
 			farm.new_day()
+		_feed_survivors()
+	_spawn_survivors(n)
 	if fishing_spot:
 		fishing_spot.refill()
 	_set_task()
@@ -1179,7 +1201,11 @@ func _start_day(n: int) -> void:
 	else:
 		var more := "They will land on %d beaches at once tonight." % count if count > 1 else "Scout where they will land."
 		var food := ("You ate a %s for breakfast: busog! You work faster today." % ate) if busog else "Nothing to eat this morning. (Fish, coconuts, kamote, gabi or rice in the stockpile: a full stomach makes you work faster.)"
-		_show_message("DAY %d OF 7\nRADIO: \"%s\"\n%s  %s" % [n, TASKS[n - 1].radio, food, more], 9.0)
+		var someone := ""
+		for data in SURVIVORS:
+			if data.day == n:
+				someone = "\nSomeone was seen hiding near the %s (a gold ? on the map)." % ("old shipwreck" if data.place == "wreck" else str(data.place).replace("barangay", "barangay ruins"))
+		_show_message("DAY %d OF 7\nRADIO: \"%s\"\n%s  %s%s" % [n, TASKS[n - 1].radio, food, more, someone], 10.0)
 
 ## When each of tonight's ships sets out: spread over most of the night, a little random.
 func _plan_ships() -> void:
@@ -1197,7 +1223,7 @@ func _begin_dusk() -> void:
 	night_goal = 1.0
 	_cancel_build()
 	_take_snapshot()
-	_night_start = {"sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count}
+	_night_start = {"sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count, "lost": _lost.size()}
 	if scouted:
 		_show_message("Dusk falls.\nThe Kordan are coming to the %s. Protect the radio!" % _beach_list(), 4.0)
 	else:
@@ -1237,10 +1263,11 @@ func _night_survived() -> void:
 	var stopped: int = raiders_stopped - _night_start.get("stopped", 0)
 	var landed: int = landed_count - _night_start.get("landed", 0)
 	if day_number >= LAST_NIGHT:
-		_summary_label.text = "THE SEVENTH DAWN\n\nA ship's horn across the water: the coast guard is here.\nYou held Isla Dulo for seven nights.\n\nShips sunk: %d     Raiders stopped: %d     Radio: %d%%\n\n\"May natitira pa tayo.\"" % [sunk_count, raiders_stopped, int(radio.hp)]
+		_summary_label.text = "THE SEVENTH DAWN\n\nA ship's horn across the water: the coast guard is here.\nYou held Isla Dulo for seven nights, and saved %d of %d villagers.\n\nShips sunk: %d     Raiders stopped: %d     Radio: %d%%\n\n\"May natitira pa tayo.\"" % [alive_survivors().size(), SURVIVORS.size(), sunk_count, raiders_stopped, int(radio.hp)]
 		_summary_button.text = "New game  (Ctrl+R)"
 	else:
-		_summary_label.text = "NIGHT %d SURVIVED\n\nShips sunk: %d     Ships that landed: %d     Raiders stopped: %d\nRadio: %d%%\n\n%d more night%s until rescue." % [day_number, sunk, landed, stopped, int(radio.hp), LAST_NIGHT - day_number, "" if LAST_NIGHT - day_number == 1 else "s"]
+		var lost_line := ("\nLost tonight: %s" % ", ".join(_lost.slice(_night_start.get("lost", 0)))) if _lost.size() > _night_start.get("lost", 0) else ""
+		_summary_label.text = "NIGHT %d SURVIVED\n\nShips sunk: %d     Ships that landed: %d     Raiders stopped: %d\nRadio: %d%%     Survivors safe: %d%s\n\n%d more night%s until rescue." % [day_number, sunk, landed, stopped, int(radio.hp), alive_survivors().size(), lost_line, LAST_NIGHT - day_number, "" if LAST_NIGHT - day_number == 1 else "s"]
 		_summary_button.text = "Continue to Day %d  (Enter)" % (day_number + 1)
 	_summary.visible = true
 
@@ -1268,7 +1295,8 @@ func _take_snapshot() -> void:
 				builds.append([kind, t.position, t.rotation.y])
 	_snapshot = {"stock": stock.duplicate(), "carry": carry.duplicate(), "radio": radio.hp, "builds": builds,
 		"tanod": tanod.position, "sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count,
-		"scouted": scouted, "lapu_used": lapu_used, "palisade": palisade}
+		"scouted": scouted, "lapu_used": lapu_used, "palisade": palisade,
+		"survivors": survivors.map(func(sv: Survivor) -> Array: return [sv, sv.state, sv.position]), "lost": _lost.duplicate()}
 
 ## Play the lost night again: ships and raiders go, buildings and stock go back to how they were at dusk.
 func _retry_night() -> void:
@@ -1301,6 +1329,9 @@ func _retry_night() -> void:
 		_make_structure(b[0], b[1], b[2])
 	for i in _snapshot.palisade:
 		build_palisade(i)
+	for entry in _snapshot.survivors:
+		(entry[0] as Survivor).restore(entry[2], entry[1])
+	_lost = _snapshot.lost.duplicate()
 	stock = _snapshot.stock.duplicate()
 	carry = _snapshot.carry.duplicate()
 	stockpile.show_stock(stock)
@@ -1400,7 +1431,18 @@ func _update_hud() -> void:
 	_res_label.text = line1 + "\n" + line2 + ("\n" + line3 if phase != Phase.DAY else "")
 	var t: Dictionary = TASKS[day_number - 1]
 	var task_text: String = ("TASK (done): " if task_done else "TASK: ") + t.task
-	_task_label.text = "%s\nTalaarawan pages: %d/7     Offerings to Lapu-Lapu: %d/3%s     (M: map)" % [task_text, pages_read.size(), lapu_shrine.offerings, "     Busog: working faster today" if busog else ""]
+	var at_camp_n := 0
+	var housed := 0
+	var hiding := 0
+	for sv in survivors:
+		if sv.state == "camp":
+			at_camp_n += 1
+			if sv.home:
+				housed += 1
+		elif sv.state == "hiding":
+			hiding += 1
+	var surv := "     Survivors: %d at camp (%d with huts)%s" % [at_camp_n, housed, ("  +%d hiding somewhere!" % hiding) if hiding > 0 else ""]
+	_task_label.text = "%s\nTalaarawan pages: %d/7     Offerings to Lapu-Lapu: %d/3%s%s     (M: map)" % [task_text, pages_read.size(), lapu_shrine.offerings, "     Busog: working faster today" if busog else "", surv]
 	_update_prompt()
 	_radio_bar.value = radio.hp
 	if _build_kind != "":
@@ -1745,9 +1787,11 @@ func _plan_palisade(camp_things: Array) -> void:
 	for p in camp_things:
 		c += p
 	c /= camp_things.size()
-	var r := 7.5
+	var r := 10.5         # roomy enough for survivors' huts inside
 	for p in camp_things:
 		r = maxf(r, Vector2(p.x - c.x, p.z - c.z).length() + 3.2)
+	camp_center = c
+	_camp_radius = r
 	var n := roundi(TAU * r / 3.3)
 	var gate_a := atan2(-c.z, -c.x)                       # toward the island's middle
 	var gate_b := atan2(_dock_start.z - c.z, _dock_start.x - c.x)
@@ -1846,6 +1890,139 @@ func _place_sandbags() -> void:
 		var spade := MeshKit.cylinder(self, 0.025, 0.025, 1.0, 5, MeshKit.mat("#7a5634"), at + Vector3(0.7, 0.45, -0.2))
 		spade.rotation.z = 0.25
 		MeshKit.box(self, Vector3(0.22, 0.28, 0.03), MeshKit.mat("#6e7278"), at + Vector3(0.6, 0.05, -0.2))
+
+# ---- survivors
+
+## Places for survivors' huts inside the palisade, away from the camp's own things.
+func _plan_huts(avoid: Array) -> void:
+	var rr := _camp_radius - 2.6
+	for k in 36:
+		if hut_slots.size() >= SURVIVORS.size():
+			break
+		var a := k * TAU / 36.0 + 0.13
+		var p := Vector3(camp_center.x + cos(a) * rr, 0, camp_center.z + sin(a) * rr)
+		p.y = hf.at(p.x, p.z)
+		if p.y < 0.3 or hf.slope(p.x, p.z) > 0.7 or _too_close(p, avoid, 2.8):
+			continue
+		var used := false
+		for h in hut_slots:
+			if h.position.distance_to(p) < 3.0:
+				used = true
+		if used:
+			continue
+		var slot := HutSlot.new()
+		slot.position = p
+		slot.rotation.y = -a + PI / 2.0       # door faces the middle of the camp
+		hut_slots.append(slot)
+		_add_interactable(slot)
+
+func at_camp(p: Vector3) -> bool:
+	return Vector2(p.x - camp_center.x, p.z - camp_center.z).length() < _camp_radius - 0.5
+
+func palisade_slots() -> Array:
+	return _palisade_slots
+
+## Today's new survivor (if any) appears hiding at their place.
+func _spawn_survivors(day: int) -> void:
+	for data in SURVIVORS:
+		if data.day != day:
+			continue
+		var spot: Vector3 = _wreck_spot if data.place == "wreck" else places.spots.get(data.place, camp_center)
+		var at := spot
+		for k in 80:
+			var a := k * 2.4
+			var r := 2.0 + k * 0.12
+			var x := spot.x + cos(a) * r
+			var z := spot.z + sin(a) * r
+			var h := hf.at(x, z)
+			if h > 0.4 and hf.slope(x, z) < 0.7 and _reachable(stockpile.position, Vector3(x, h, z)):
+				at = Vector3(x, h, z)
+				break
+		var s := Survivor.new()
+		s.who = data.name
+		s.story = data.story
+		s.model = data.model
+		s.game = self
+		s.position = at
+		s.died.connect(_survivor_died)
+		survivors.append(s)
+		_add_interactable(s)
+
+func survivor_found(s: Survivor) -> void:
+	_show_message("%s\n\"%s\"\nLead them back to the camp." % [s.who.to_upper(), s.story], 8.0)
+
+func survivor_arrived(s: Survivor) -> void:
+	_house(s)
+	if s.home:
+		_show_message("%s is safe at the camp and has a hut. Tap F on them to give them a job." % s.who, 5.0)
+	else:
+		_show_message("%s is safe at the camp, but needs a hut. Build one at the marks inside the palisade (5 wood)." % s.who, 6.0)
+
+func _house(s: Survivor) -> void:
+	if s.home:
+		return
+	for h in hut_slots:
+		if h.built and h.owner_name == "":
+			h.owner_name = s.who
+			s.home = h
+			s.refresh()
+			return
+
+func hut_built(h: HutSlot) -> void:
+	for s in survivors:
+		if s.state == "camp" and s.home == null:
+			_house(s)
+			_float_text(h.global_position + Vector3(0, 2.6, 0), "%s moves in. Tap F on them to give them a job." % s.who, Color("#c8ffb0"))
+			return
+	_float_text(h.global_position + Vector3(0, 2.6, 0), "Hut ready for the next survivor", Color("#c8ffb0"))
+
+## Guards stand just inside the gates (they take turns).
+func guard_post_for(s: Survivor) -> Vector3:
+	var gates := _palisade_slots.filter(func(g: PalisadeSlot) -> bool: return g.gate)
+	if gates.is_empty():
+		return camp_center
+	var n := 0
+	for o in survivors:
+		if o != s and o.job == "guard":
+			n += 1
+	var g: PalisadeSlot = gates[n % gates.size()]
+	var inward := (camp_center - g.position)
+	inward.y = 0
+	var p := g.position + inward.normalized() * 1.8
+	p.y = hf.at(p.x, p.z)
+	return p
+
+## The closest bamboo / tree / boulder of the given kinds to a spot (for gatherers).
+func nearest_resource(near: Vector3, kinds: Array, radius: float):
+	var best = null
+	var best_d := radius
+	for t in interactables:
+		if is_instance_valid(t) and t is ResourceNode and t.kind in kinds and t.uses > 0:
+			var d := Vector2(t.position.x - near.x, t.position.z - near.z).length()
+			if d < best_d:
+				best_d = d
+				best = t
+	return best
+
+## Each survivor at the camp eats one food in the morning; without food they're hungry (half speed).
+func _feed_survivors() -> void:
+	for s in survivors:
+		if s.state != "camp":
+			continue
+		var fed := false
+		for k in FOOD:
+			if stock[k] > 0:
+				stock[k] -= 1
+				fed = true
+				break
+		s.set_hungry(not fed)
+
+func _survivor_died(s: Survivor) -> void:
+	_lost.append(s.who)
+	_show_message("%s was killed by the Kordan." % s.who, 5.0)
+
+func alive_survivors() -> Array:
+	return survivors.filter(func(s: Survivor) -> bool: return s.state == "camp" or s.state == "following")
 
 # ---- the banca and Lapu-Lapu
 

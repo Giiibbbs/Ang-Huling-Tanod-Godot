@@ -45,6 +45,18 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.8: survivors.** From Day 2, one villager a day is hiding somewhere on the island (a gold ? on the map):
+Mang Isko (mangroves), Lito the sacristan (kapilya), Aling Nena (barangay ruins), Jun the carpenter (fort) and
+Tess (the shipwreck). Talk to them (F) and they follow you home. Build them a hut inside the palisade (5 wood),
+then tap F on them to choose a job:
+- **Gatherer**: brings wood and stone from near the camp to the stockpile.
+- **Farmer**: plants and harvests the garden and the rice paddies.
+- **Builder**: rebuilds broken palisade sections and repairs the radio (from the stockpile).
+- **Guard**: stands inside a gate with a torch and shoots raiders that come near.
+Each survivor eats one food every morning (hungry survivors work at half speed). Raiders go for survivors who are
+close, and can kill them: a lost survivor is gone for good (retrying the night brings them back). The palisade
+is bigger now to fit the huts. The dawn summary and the ending count the villagers you saved.
+
 **v1.7: farming and the forge.** Food now comes from all over the island, and a full stomach (busog) makes the
 tanod work 40% faster that day (one food is eaten each morning, if the stockpile has any):
 - **Kamote and gabi garden** (six plots west of the camp): tap F to plant; kamote is ready in 2 days, gabi in 3.
@@ -166,6 +178,7 @@ try to land on the beaches.
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
 | `scripts/radio.gd`, `raider.gd`, `island_paths.gd` | The radio, the raiders, and how raiders find their way |
 | `scripts/structures.gd`, `torch_post.gd`, `barricade.gd`, `watchtower.gd` | Things you build |
+| `scripts/survivor.gd`, `hut_slot.gd` | The villagers (finding, following, jobs, food, danger) and their huts |
 | `scripts/farm.gd`, `plot.gd`, `baklad.gd`, `forge.gd` | The garden, rice paddies, coconuts, fish traps and the forge |
 | `scripts/palisade_slot.gd` | The marked spots for the camp palisade |
 | `scripts/banca.gd`, `lapu_shrine.gd`, `map_screen.gd` | The rowboat, the offerings altar, and the map (M) |
@@ -192,7 +205,7 @@ Built by Gabriel Gabiliño with AI assistance (Claude).
 
 - **Stylized Nature MegaKit** (free version) by [Quaternius](https://quaternius.com), CC0: trees, bushes, ferns, flowers, rocks, pebbles. Textures resized to 1024 px.
 - **Nature Kit** by [Kenney](https://kenney.nl), CC0: palm trees, sea stacks, bamboo, stumps and the log pile.
-- **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), the raiders (Rogue hooded, and Rogue for scouts), Lapu-Lapu's spirit (Knight), their animations, the crossbow and the axe.
+- **Adventurers** by [Kay Lousberg](https://www.kaylousberg.com) (KayKit), CC0: the tanod (Ranger), the raiders (Rogue hooded, and Rogue for scouts), Lapu-Lapu's spirit (Knight), the survivors (Mage, Barbarian, Knight; placeholders), their animations, the crossbow and the axe.
 - **Survival Kit** by [Kenney](https://kenney.nl), CC0: workbench, pickaxe, campfire, bedroll, barrel, logs, planks, stones and crates (colours adjusted).
 - **Particle Pack** by [Kenney](https://kenney.nl), CC0: fire, smoke, flare and splash images for the effects.
 - **Pirate Kit** (also the fort walls, tower and cannon) by [Kenney](https://kenney.nl), CC0: the Kordan ships, the dock, the rowboat, the shipwreck, crates, barrels and a chest.
