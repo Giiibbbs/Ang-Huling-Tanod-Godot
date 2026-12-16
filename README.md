@@ -45,6 +45,13 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.6: the camp's last line.**
+- **Palisade**: a ring of marked spots around the camp (about 14 sections, two of them gates). Press F at a mark to
+  build a section of tall bamboo stakes (2 wood each). Raiders must hack through to reach the radio; broken sections
+  can be rebuilt. The tanod walks through freely.
+- **Sandbags**: fill sacks with sand at any beach (F, a new resource), then stack 6 around the radio: raiders do half damage to it.
+- The stone wall (Pader) is stronger now (30), the palisade 16, the bamboo Bakod 6.
+
 **v1.5: the banca, Lapu-Lapu, the map.**
 - **The banca** at the dock: press F to board, row with WASD around the coast, F near land to go ashore.
 - **Lapu-Lapu's islet** (south-east, only by banca): leave one offering a day at the altar (anything you carry).
@@ -150,6 +157,7 @@ try to land on the beaches.
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
 | `scripts/radio.gd`, `raider.gd`, `island_paths.gd` | The radio, the raiders, and how raiders find their way |
 | `scripts/structures.gd`, `torch_post.gd`, `barricade.gd`, `watchtower.gd` | Things you build |
+| `scripts/palisade_slot.gd` | The marked spots for the camp palisade |
 | `scripts/banca.gd`, `lapu_shrine.gd`, `map_screen.gd` | The rowboat, the offerings altar, and the map (M) |
 | `scripts/places.gd` | The barangay ruins, kapilya, Spanish fort and mangroves (and the cannon and bell) |
 | `scripts/spot.gd`, `page.gd` | Simple "do something here" spots (repair, fish) and the journal pages |

@@ -6,6 +6,8 @@ extends Interactable
 
 signal destroyed
 const MAX_HP := 100.0
+## 1 = full damage; 0.5 once sandbags are stacked around it.
+var armor := 1.0
 const REPAIR := 20.0
 const REPAIR_COST := {"scrap": 1}
 
@@ -35,7 +37,7 @@ func _ready() -> void:
 func damage(amount: float) -> void:
 	if _dead:
 		return
-	hp = maxf(0.0, hp - amount)
+	hp = maxf(0.0, hp - amount * armor)
 	if hp <= 0.0:
 		_dead = true
 		_light.light_energy = 0.0

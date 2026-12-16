@@ -103,10 +103,12 @@ A tweak panel lets us tune it by playing.
 1. **v1.3 (done):** the night counter (Day/Night 1 to 7), carrying over between nights, the dawn summary,
    retry a night, and the tweak panel.
 2. **v1.4 (done):** the island's places, radio tasks, journal pages, fishing, the bell and the cannon.
-3. **v1.5 (done):** the banca (row around the coast, reach Lapu-Lapu's islet), a map screen (M), the scout enemy,
-   stone wall, crossbow reload upgrade.
-4. **v1.6:** survivors (found in the ruins, chapel and mangroves), survivor huts and jobs.
-5. **v1.7:** Night 4 (brute, spike trap, range upgrade).
-6. **v1.8:** Night 5, the eruption.
-7. **v1.9:** Nights 6–7 (fire-arrow ship, captain boss, Lapu-Lapu's help, rescue ending).
-8. **Then:** menus, saving, sound.
+3. **v1.5 (done):** the banca, Lapu-Lapu's offerings, the map (M), scouts, the stone wall, the crossbow upgrade.
+4. **v1.6 (done):** the camp palisade and sandbags (sand from the beaches).
+5. **v1.7:** farming: kamote/gabi garden by the camp, rice paddies in the lowlands, coconuts from the palms,
+   baklad fish traps on the beaches, and a forge at the volcano cave (iron into better arrowheads and tools).
+6. **v1.8:** survivors (found in the ruins, chapel and mangroves), survivor huts and jobs.
+7. **v1.9:** Night 4 (brute, spike trap, range upgrade).
+8. **v1.10:** Night 5, the eruption.
+9. **v1.11:** Nights 6–7 (fire-arrow ship, captain boss, rescue ending).
+10. **Then:** menus, saving, sound, better graphics.

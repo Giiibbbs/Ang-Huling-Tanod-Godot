@@ -37,8 +37,9 @@ const NIGHTS := [
 
 # ---- the day: gathering
 # (carry limit: Tweaks.carry_limit)
-const RESOURCE_KINDS := ["wood", "stone", "scrap", "iron", "fish"]
-const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "iron": "iron", "fish": "fish"}
+const RESOURCE_KINDS := ["wood", "stone", "scrap", "iron", "fish", "sand"]
+const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "iron": "iron", "fish": "fish", "sand": "sand"}
+const SANDBAG_COST := {"sand": 6}
 
 # ---- the story: the radio each morning gives a task, and journal pages are found around the island
 ## One task per day. key: what finishes it (a page id, "scout", "cannon", "bell"); place: where its gold marker goes.
@@ -86,8 +87,9 @@ var phase := Phase.DAY
 var phase_time := 0.0
 var _ships_sent := 0
 ## What is in the stockpile (building and repairs use this) and what is in the tanod's hands.
-var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "fish": 0}
-var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "fish": 0}
+var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "fish": 0, "sand": 0}
+var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "fish": 0, "sand": 0}
+var _palisade_slots: Array = []      # PalisadeSlot, in a ring around the camp
 var places: Places
 var pages_read: Array = []
 var task_done := false
@@ -315,6 +317,8 @@ func _build_props() -> void:
 	paths = IslandPaths.new(hf)
 	paths.add_deck(Vector3(_dock_end.x, 0, _dock_end.y), _dock_start, WATER_LEVEL + 0.55)
 	_place_salvage(wreck)
+	_plan_palisade([post, radio.position, stockpile.position, rack.position, _camp])
+	_place_sandbags()
 	_wreck_spot = wreck
 	_add_page(wreck + Vector3(1.8, 0.1, -1.2), "captain")
 	places = Places.new()
@@ -324,6 +328,8 @@ func _build_props() -> void:
 	add_child(places)
 	places.build()
 	var keep_clear := [lighthouse.position, post, lapu_spot, dock_start, wreck, radio.position, stockpile.position, rack.position, _camp, _camp + Vector3(-1.6, 0, 0.4)]
+	for slot in _palisade_slots:
+		keep_clear.append(slot.position)
 	keep_clear.append_array(_place_scout_points(post))
 	keep_clear.append_array(_place_resources(post))
 	# trees, palms, bushes, flowers and rocks from the model packs in assets/
@@ -1226,14 +1232,18 @@ func _lose() -> void:
 ## Remember how things stood at dusk, so a lost night can be played again from there.
 func _take_snapshot() -> void:
 	var builds := []
+	var palisade := []
 	for list in [torches, barricades, towers]:
 		for t in list:
+			if is_instance_valid(t) and t is Barricade and (t as Barricade).palisade_slot >= 0:
+				palisade.append((t as Barricade).palisade_slot)
+				continue
 			if is_instance_valid(t):
 				var kind := "torch" if t is TorchPost else ("tower" if t is Watchtower else ("wall" if (t as Barricade).stone else "barricade"))
 				builds.append([kind, t.position, t.rotation.y])
 	_snapshot = {"stock": stock.duplicate(), "carry": carry.duplicate(), "radio": radio.hp, "builds": builds,
 		"tanod": tanod.position, "sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count,
-		"scouted": scouted, "lapu_used": lapu_used}
+		"scouted": scouted, "lapu_used": lapu_used, "palisade": palisade}
 
 ## Play the lost night again: ships and raiders go, buildings and stock go back to how they were at dusk.
 func _retry_night() -> void:
@@ -1252,8 +1262,10 @@ func _retry_night() -> void:
 			t.queue_free()
 	for b in barricades:
 		if is_instance_valid(b):
-			paths.set_blocked(b.position, Structures.KINDS["barricade"].radius, false)
+			paths.set_blocked(b.position, b.block_radius, false)
 			b.queue_free()
+	for slot in _palisade_slots:
+		slot.set_built(false)
 	for t in towers:
 		if is_instance_valid(t):
 			t.queue_free()
@@ -1262,6 +1274,8 @@ func _retry_night() -> void:
 	towers.clear()
 	for b in _snapshot.builds:
 		_make_structure(b[0], b[1], b[2])
+	for i in _snapshot.palisade:
+		build_palisade(i)
 	stock = _snapshot.stock.duplicate()
 	carry = _snapshot.carry.duplicate()
 	stockpile.show_stock(stock)
@@ -1691,6 +1705,117 @@ func _update_prompt() -> void:
 		_work_bar.value = _work_progress / maxf(0.01, _work_target.work_time(self)) * 100.0
 
 ## Seen from the lighthouse or the mountain top: where tonight's ships are gathering.
+# ---- the camp's last line: the palisade and the sandbags
+
+## Marks a ring of places around the camp (hut, radio, stockpile, workbench, campfire) for palisade sections.
+## Two of them are gates: one toward the island's middle, one toward the dock.
+func _plan_palisade(camp_things: Array) -> void:
+	var c := Vector3.ZERO
+	for p in camp_things:
+		c += p
+	c /= camp_things.size()
+	var r := 7.5
+	for p in camp_things:
+		r = maxf(r, Vector2(p.x - c.x, p.z - c.z).length() + 3.2)
+	var n := roundi(TAU * r / 3.3)
+	var gate_a := atan2(-c.z, -c.x)                       # toward the island's middle
+	var gate_b := atan2(_dock_start.z - c.z, _dock_start.x - c.x)
+	var best_a := -1
+	var best_b := -1
+	var slots: Array = []
+	for i in n:
+		var a := i * TAU / n
+		var x := c.x + cos(a) * r
+		var z := c.z + sin(a) * r
+		var h := hf.at(x, z)
+		if h < 0.25 or hf.slope(x, z) > 0.9:
+			continue                     # water or a steep bank closes the ring there anyway
+		var slot := PalisadeSlot.new()
+		slot.index = _palisade_slots.size()
+		slot.position = Vector3(x, h, z)
+		slot.rotation.y = -a - PI / 2.0      # its length runs along the ring
+		slots.append([slot, a])
+		_palisade_slots.append(slot)
+	for pair in slots:
+		var da := absf(angle_difference(pair[1], gate_a))
+		var db := absf(angle_difference(pair[1], gate_b))
+		if best_a < 0 or da < absf(angle_difference(slots[best_a][1], gate_a)):
+			best_a = slots.find(pair)
+		if best_b < 0 or db < absf(angle_difference(slots[best_b][1], gate_b)):
+			best_b = slots.find(pair)
+	if best_a >= 0:
+		slots[best_a][0].gate = true
+	if best_b >= 0:
+		slots[best_b][0].gate = true
+	for pair in slots:
+		_add_interactable(pair[0])
+
+## A palisade section goes up (from its slot, or when retrying a night).
+func build_palisade(i: int) -> void:
+	var slot: PalisadeSlot = _palisade_slots[i]
+	if slot.built:
+		return
+	var b := Barricade.new()
+	b.palisade_slot = i
+	b.gate = slot.gate
+	b.position = slot.position
+	b.rotation.y = slot.rotation.y
+	add_child(b)
+	barricades.append(b)
+	paths.set_blocked(b.position, b.block_radius, true)
+	slot.set_built(true)
+	b.broken.connect(func(gone: Barricade) -> void:
+		barricades.erase(gone)
+		slot.set_built(false)
+		paths.set_blocked(gone.position, gone.block_radius, false)
+		_reblock())
+
+## After something is knocked down, close again the ground still covered by what's standing nearby.
+func _reblock() -> void:
+	for b in barricades:
+		if is_instance_valid(b):
+			paths.set_blocked(b.position, b.block_radius, true)
+
+## The sandbag spot by the radio, and a place to fill sacks on every beach.
+func _place_sandbags() -> void:
+	var bags := Spot.new()
+	bags.label = "Stack sandbags around the radio (%s): raiders do half damage" % cost_text(SANDBAG_COST)
+	bags.cost = SANDBAG_COST
+	bags.work = 3.0
+	bags.reach = 2.6
+	bags.position = radio.position + Vector3(1.4, 0, 1.0)
+	bags.on_done = func() -> void:
+		radio.armor = 0.5
+		var sack := MeshKit.mat("#c9b48a")
+		for k in 11:
+			var a := k * TAU / 12.0 + 0.3
+			for row in 2:
+				var bag := MeshKit.box(self, Vector3(0.55, 0.22, 0.32), sack, radio.position + Vector3(cos(a) * 1.35, 0.11 + row * 0.22, sin(a) * 1.35))
+				bag.rotation.y = -a + (0.1 if row else 0.0)
+		_float_text(radio.position + Vector3(0, 2.2, 0), "Sandbags up: raiders do half damage to the radio", Color("#c8ffb0"))
+	_add_interactable(bags)
+	for beach in BEACHES:
+		var at: Vector3 = hf.nearest_spot(beach.x, beach.y, 0.2, 1.0)
+		for k in 40:
+			var x: float = beach.x + (k % 8 - 4) * 0.9
+			var z: float = beach.y + (k / 8 - 2) * 0.9
+			if hf.beach_at(x, z) > 0.5 and hf.at(x, z) > 0.2 and hf.at(x, z) < 1.0:
+				at = Vector3(x, hf.at(x, z), z)
+				break
+		var dig := Spot.new()
+		dig.label = "Fill a sack with sand"
+		dig.work = 1.2
+		dig.uses = 9999
+		dig.gives = {"sand": 1}
+		dig.position = at
+		_add_interactable(dig)
+		var sack := MeshKit.mat("#c9b48a")
+		for k in 3:
+			MeshKit.box(self, Vector3(0.5, 0.25, 0.32), sack, at + Vector3(-0.5 + k * 0.5, 0.12, 0.6)).rotation.y = k * 0.4
+		var spade := MeshKit.cylinder(self, 0.025, 0.025, 1.0, 5, MeshKit.mat("#7a5634"), at + Vector3(0.7, 0.45, -0.2))
+		spade.rotation.z = 0.25
+		MeshKit.box(self, Vector3(0.22, 0.28, 0.03), MeshKit.mat("#6e7278"), at + Vector3(0.6, 0.05, -0.2))
+
 # ---- the banca and Lapu-Lapu
 
 func board(b: Banca) -> void:
@@ -1889,7 +2014,7 @@ func room() -> int:
 
 func carry_add(kind: String, n: int) -> void:
 	carry[kind] += n
-	var colors := {"wood": Color("#ffd89a"), "stone": Color("#e6e2da"), "scrap": Color("#cfe3ff"), "iron": Color("#ffb48a"), "fish": Color("#a8e0ff")}
+	var colors := {"wood": Color("#ffd89a"), "stone": Color("#e6e2da"), "scrap": Color("#cfe3ff"), "iron": Color("#ffb48a"), "fish": Color("#a8e0ff"), "sand": Color("#f2e2b0")}
 	_float_text(tanod.global_position + Vector3(0, 2.2, 0), "+%d %s" % [n, RESOURCE_NAMES[kind]], colors[kind])
 	if room() <= 0:
 		_float_text(tanod.global_position + Vector3(0, 3.0, 0), "Hands full: back to the stockpile", Color("#fff1b0"))
@@ -2058,7 +2183,8 @@ func _make_structure(kind: String, at: Vector3, turn: float) -> void:
 			paths.set_blocked(at, k.radius, true)
 			(thing as Barricade).broken.connect(func(b: Barricade) -> void:
 				barricades.erase(b)
-				paths.set_blocked(b.position, Structures.KINDS["barricade"].radius, false))
+				paths.set_blocked(b.position, b.block_radius, false)
+				_reblock())
 		"tower":
 			(thing as Watchtower).game = self
 			towers.append(thing)
