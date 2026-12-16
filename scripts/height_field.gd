@@ -21,13 +21,21 @@ const RIM_RADIUS := 3.2                  # the crater's edge
 const RIM_HEIGHT := 12.5
 const LAVA_LEVEL := 9.3                 # the glowing lake deep inside the crater
 const COAST_SLOPE := 1.05                # near the sea the land can't rise faster than this (no giant walls)
+## Where lava spills over the crater rim when the volcano erupts (degrees around the crater; 0 = east, 90 = south).
+const FLOW_STARTS := [250.0, 188.0, 22.0, 318.0]
+const CHANNEL := 3                       # lava[] value for an old lava gully (walkable; lava runs here in an eruption)
+const FLOW_STEP := 0.5
 
 var heights := PackedFloat32Array()
 var beach := PackedFloat32Array()
-## Where lava is: 0 = none, 1 = lava (can't walk there), 2 = close to lava (nothing grows).
+## Where lava is: 0 = none, 1 = lava (can't walk there), 2 = close to lava (nothing grows),
+## 3 = an old lava gully (walkable, nothing grows; the eruption's lava runs down it).
 var lava := PackedByteArray()
 ## How far each grid point is from the sea (used to slope the volcano down to the shore).
 var sea_distance := PackedFloat32Array()
+## The eruption's lava streams, worked out once: for each one, "points" (Vector2 every FLOW_STEP down the stream),
+## "widths" (half-widths) and "cells" ({grid index: distance down the stream}).
+var flows: Array = []
 
 func _init() -> void:
 	var img: Image = load(MAP_PATH).get_image()
@@ -143,6 +151,89 @@ func _add_volcano() -> void:
 				lava[j * (CELLS_X + 1) + i] = 1
 			elif d < RIM_RADIUS + 1.0:
 				lava[j * (CELLS_X + 1) + i] = 2
+	for a in FLOW_STARTS:
+		_trace_flow(deg_to_rad(a))
+
+## Follows the ground downhill from the crater rim (lava keeps some of its direction, like a river) until it
+## reaches the sea or pools in a hollow, and marks the gully it runs down. A shallow channel is cut into the ground.
+func _trace_flow(angle: float) -> void:
+	var dir := Vector2(cos(angle), sin(angle))
+	var p := VOLCANO + dir * (RIM_RADIUS + 0.2)
+	var points := PackedVector2Array([p])
+	var lowest := at(p.x, p.y)
+	var in_sea := 0.0
+	while points.size() < 90:
+		var g := -Vector2(at(p.x + 0.3, p.y) - at(p.x - 0.3, p.y), at(p.x, p.y + 0.3) - at(p.x, p.y - 0.3))
+		if g.length() > 0.02:
+			dir = (dir * 2.0 + g.normalized()).normalized()
+		p += dir * FLOW_STEP
+		points.append(p)
+		var h := at(p.x, p.y)
+		lowest = minf(lowest, h)
+		if h > lowest + 0.5:          # it would have to run uphill: the lava pools here
+			break
+		if h < 0.0:
+			in_sea += FLOW_STEP
+			if in_sea > 1.5:          # a little way into the sea, where it hisses and stops
+				break
+	var widths := PackedFloat32Array()
+	for k in points.size():
+		widths.append(lerpf(0.8, 1.9, clampf(k * FLOW_STEP / 16.0, 0.0, 1.0)))
+	# the grid points under the stream, and how far down the stream each is
+	var cells := {}
+	var depth := {}
+	for k in points.size() - 1:
+		var a := points[k]
+		var b := points[k + 1]
+		var w := widths[k]
+		var i0 := floori((minf(a.x, b.x) - w - MIN_X) / SIZE_X * CELLS_X)
+		var i1 := ceili((maxf(a.x, b.x) + w - MIN_X) / SIZE_X * CELLS_X)
+		var j0 := floori((minf(a.y, b.y) - w - MIN_Z) / SIZE_Z * CELLS_Z)
+		var j1 := ceili((maxf(a.y, b.y) + w - MIN_Z) / SIZE_Z * CELLS_Z)
+		for j in range(maxi(j0, 0), mini(j1, CELLS_Z) + 1):
+			for i in range(maxi(i0, 0), mini(i1, CELLS_X) + 1):
+				var q := Vector2(grid_x(i), grid_z(j))
+				var t := clampf((q - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+				var dist := q.distance_to(a.lerp(b, t))
+				if dist > w:
+					continue
+				var idx := j * (CELLS_X + 1) + i
+				var along := (k + t) * FLOW_STEP
+				if not cells.has(idx) or along < cells[idx]:
+					cells[idx] = along
+				depth[idx] = maxf(depth.get(idx, 0.0), 1.0 - dist / w)
+	var order := []
+	for idx in cells:
+		if lava[idx] == 0:
+			lava[idx] = CHANNEL
+			order.append(idx)
+		if heights[idx] > 0.3 and cells[idx] > 1.5:
+			heights[idx] -= 0.22 * depth[idx]
+	order.sort_custom(func(x, y): return cells[x] < cells[y])
+	flows.append({"points": points, "widths": widths, "cells": cells, "order": order, "hot": 0,
+		"length": (points.size() - 1) * FLOW_STEP})
+
+## Lava reaches every part of stream `f` up to `front` metres down it (they can't be walked on any more).
+func heat_flow(f: int, front: float) -> void:
+	var fl: Dictionary = flows[f]
+	var order: Array = fl.order
+	while fl.hot < order.size() and fl.cells[order[fl.hot]] <= front:
+		var idx: int = order[fl.hot]
+		if lava[idx] == CHANNEL:
+			lava[idx] = 1
+		fl.hot += 1
+
+## The stream has cooled into black rock: walkable again.
+func cool_flow(f: int) -> void:
+	var fl: Dictionary = flows[f]
+	for idx in fl.order:
+		if lava[idx] == 1:
+			lava[idx] = CHANNEL
+	fl.hot = 0
+
+## Is this in one of the old lava gullies?
+func in_channel(x: float, z: float) -> bool:
+	return _lava_cell(x, z) == CHANNEL
 
 ## Distance from every grid point to the nearest sea point (a quick two-pass distance map).
 func _measure_sea_distance() -> void:

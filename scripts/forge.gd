@@ -4,11 +4,14 @@ extends Interactable
 ##   Iron arrowheads: each of your bolts can hit a second raider close to the first.
 ##   Better tools:    gathering and building work is 35% faster.
 ##   Tower bolt tips: watchtowers reload 30% faster.
+##   Fire bolts (after Night 5): bolts dipped in coconut oil burst into flame and catch raiders close by.
 
 const UPGRADES := [
 	{"key": "arrowheads", "label": "Forge iron arrowheads: your bolts can hit two raiders", "cost": {"iron": 2, "wood": 1}},
 	{"key": "tools", "label": "Forge better tools: work 35% faster", "cost": {"iron": 2, "stone": 1}},
 	{"key": "tower_tips", "label": "Forge bolt tips for the watchtowers: they reload faster", "cost": {"iron": 3, "scrap": 1}},
+	{"key": "fire_bolts", "label": "Make fire bolts (coconut oil): they burst and burn raiders close by",
+		"cost": {"iron": 2, "coconut": 2}, "from_day": 6},
 ]
 var done := {}
 var _fire: OmniLight3D
@@ -39,20 +42,28 @@ func _ready() -> void:
 	smoke.position = Vector3(-0.8, 2.5, -0.15)
 	add_child(smoke)
 
-func _next() -> Dictionary:
+## The next upgrade to offer: the first one not done that is open today (else the first one not done).
+func _next(game = null) -> Dictionary:
+	var later := {}
 	for u in UPGRADES:
-		if not done.has(u.key):
+		if done.has(u.key):
+			continue
+		if game == null or game.day_number >= u.get("from_day", 0):
 			return u
-	return {}
+		if later.is_empty():
+			later = u
+	return later
 
 func prompt(game) -> String:
-	var u := _next()
+	var u := _next(game)
 	if u.is_empty():
 		return ""
 	return "%s (%s)" % [u.label, game.cost_text(u.cost)]
 
 func blocked(game) -> String:
-	var u := _next()
+	var u := _next(game)
+	if not u.is_empty() and game.day_number < u.get("from_day", 0):
+		return "Opens after Night %d" % (u.from_day - 1)
 	if not u.is_empty() and not game.can_afford(u.cost):
 		return "Needs %s in the stockpile" % game.cost_text(u.cost)
 	return ""
@@ -67,7 +78,7 @@ func tool_name(game) -> String:
 	return "pickaxe" if game.has_tool("pickaxe") else ""
 
 func finish(game) -> void:
-	var u := _next()
+	var u := _next(game)
 	if u.is_empty() or not game.spend(u.cost):
 		return
 	done[u.key] = true

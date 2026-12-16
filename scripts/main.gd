@@ -25,6 +25,8 @@ enum Phase { DAY, DUSK, NIGHT, DAWN, LOST }
 const DUSK_LENGTH := 4.0
 # (day length, night length, raiders per ship: see Tweaks)
 const LAST_NIGHT := 7
+const ERUPTION_NIGHT := 5
+const FIRE_RADIUS := 2.2        # a fire bolt also hits raiders this close to where it lands
 ## Each night: how many ships, and on how many beaches they land at once. New enemy types come in later versions.
 const NIGHTS := [
 	{"ships": 7, "beaches": 1},
@@ -207,6 +209,7 @@ func _ready() -> void:
 	_build_lighthouse()
 	volcano = Volcano.new()
 	volcano.hf = hf
+	volcano.game = self
 	add_child(volcano)
 	_build_props()
 	_build_tanod_and_camera()
@@ -999,16 +1002,27 @@ func nearest_enemy(from: Vector3, reach: float) -> Node3D:
 func _fire_at(target: Node3D) -> void:
 	_reload = Tweaks.crossbow_reload * (0.55 if crossbow_level > 0 else 1.0)
 	tanod.shoot_at(target.global_position)
-	fire_bolt(tanod.global_position + Vector3(0, 1.0, 0), target, farm.forge.has("arrowheads"))
+	fire_bolt(tanod.global_position + Vector3(0, 1.0, 0), target, farm.forge.has("arrowheads"), farm.forge.has("fire_bolts"))
 
 ## A bolt from `from` to a target (used by the tanod and the watchtowers). The target is hit when it lands.
 ## With iron arrowheads (`pierce`), the bolt also hits another raider standing close behind the first.
-func fire_bolt(from: Vector3, target: Node3D, pierce := false) -> void:
+func fire_bolt(from: Vector3, target: Node3D, pierce := false, fire := false) -> void:
 	target.targeted = true
 	var to := target.global_position + Vector3(0, 0.8, 0)
 	Fx.bolt(self, from, to, func() -> void:
 		if is_instance_valid(target):
+			to = target.global_position + Vector3(0, 0.8, 0)
 			target.hit()
+		if fire:
+			# a fire bolt bursts where it hits and catches everyone close by
+			Fx.chips(self, to, Color("#ff8a2a"))
+			var flame := Fx.fire(0.9, 18)
+			flame.position = Vector3(to.x, to.y - 0.5, to.z)
+			add_child(flame)
+			get_tree().create_timer(1.2).timeout.connect(flame.queue_free)
+			for r in raiders.duplicate():
+				if is_instance_valid(r) and r != target and not r.dead and Vector2(r.position.x - to.x, r.position.z - to.z).length() < FIRE_RADIUS:
+					r.hit()
 		if pierce:
 			for r in raiders:
 				if is_instance_valid(r) and r != target and not r.dead and Vector2(r.position.x - to.x, r.position.z - to.z).length() < 2.5:
@@ -1146,6 +1160,9 @@ func _update_phase(delta: float) -> void:
 				var hint := "Aim the lighthouse with the mouse. Shoot what the light finds." if day_number == 1 else "%d ships are coming." % _ship_times.size()
 				_show_message("NIGHT %d\n%s" % [day_number, hint], 4.0)
 				_clear_markers()
+				if day_number == ERUPTION_NIGHT:
+					volcano.erupt()
+					_show_message("NIGHT %d\nBULKAN IS ERUPTING!\nLava is running down the black gullies and rocks are falling on the mountain. %s" % [day_number, hint], 6.0)
 		Phase.NIGHT:
 			if day_number == LAST_NIGHT and not lapu_used and lapu_shrine.offerings >= LapuShrine.NEEDED and _radio_in_danger():
 				_lapu_rises()
@@ -1198,6 +1215,12 @@ func _start_day(n: int) -> void:
 			farm.new_day()
 		_feed_survivors()
 	_spawn_survivors(n)
+	volcano.rumbling = n == ERUPTION_NIGHT
+	if n == ERUPTION_NIGHT + 1 and volcano.erupted:
+		volcano.cool()
+		_add_basalt()
+	elif n > ERUPTION_NIGHT + 1 and volcano.erupted:
+		volcano.cold()
 	if fishing_spot:
 		fishing_spot.refill()
 	_set_task()
@@ -1210,6 +1233,10 @@ func _start_day(n: int) -> void:
 		for data in SURVIVORS:
 			if data.day == n:
 				someone = "\nSomeone was seen hiding near the %s (a gold ? on the map)." % ("old shipwreck" if data.place == "wreck" else str(data.place).replace("barangay", "barangay ruins"))
+		if n == ERUPTION_NIGHT:
+			someone += "\nThe ground keeps shaking and Bulkan is smoking hard. Stay out of the dark gullies on the mountain tonight."
+		elif n == ERUPTION_NIGHT + 1 and volcano.erupted:
+			someone += "\nThe lava cooled into black rock overnight. There's volcanic stone to break beside the streams."
 		_show_message("DAY %d OF 7\nRADIO: \"%s\"\n%s  %s%s" % [n, TASKS[n - 1].radio, food, more, someone], 10.0)
 
 ## When each of tonight's ships sets out: spread over most of the night, a little random.
@@ -1272,7 +1299,8 @@ func _night_survived() -> void:
 		_summary_button.text = "New game  (Ctrl+R)"
 	else:
 		var lost_line := ("\nLost tonight: %s" % ", ".join(_lost.slice(_night_start.get("lost", 0)))) if _lost.size() > _night_start.get("lost", 0) else ""
-		_summary_label.text = "NIGHT %d SURVIVED\n\nShips sunk: %d     Ships that landed: %d     Raiders stopped: %d\nRadio: %d%%     Survivors safe: %d%s\n\n%d more night%s until rescue." % [day_number, sunk, landed, stopped, int(radio.hp), alive_survivors().size(), lost_line, LAST_NIGHT - day_number, "" if LAST_NIGHT - day_number == 1 else "s"]
+		var erupted_line := "\nBulkan erupted, and the island will never look the same." if day_number == ERUPTION_NIGHT and volcano.erupted else ""
+		_summary_label.text = "NIGHT %d SURVIVED%s\n\nShips sunk: %d     Ships that landed: %d     Raiders stopped: %d\nRadio: %d%%     Survivors safe: %d%s\n\n%d more night%s until rescue." % [day_number, erupted_line, sunk, landed, stopped, int(radio.hp), alive_survivors().size(), lost_line, LAST_NIGHT - day_number, "" if LAST_NIGHT - day_number == 1 else "s"]
 		_summary_button.text = "Continue to Day %d  (Enter)" % (day_number + 1)
 	_summary.visible = true
 
@@ -1281,6 +1309,93 @@ func _continue() -> void:
 		get_tree().reload_current_scene()
 		return
 	_start_day(day_number + 1)
+
+# ---- the eruption (Night 5)
+
+## Lava or a lava rock at `at`: whatever was built there burns, and raiders there burn.
+func burn_at(at: Vector3, radius: float) -> void:
+	for list in [torches, towers, traps]:
+		for t in list.duplicate():
+			if is_instance_valid(t) and Vector2(t.position.x - at.x, t.position.z - at.z).length() < radius:
+				Fx.chips(self, t.position + Vector3(0, 0.6, 0), Color("#ff7a2a"))
+				t.queue_free()
+				list.erase(t)
+	for b in barricades.duplicate():
+		if is_instance_valid(b) and Vector2(b.position.x - at.x, b.position.z - at.z).length() < radius + 0.6:
+			b.damage(999.0)
+	for r in raiders:
+		if is_instance_valid(r) and not r.dead and Vector2(r.position.x - at.x, r.position.z - at.z).length() < radius:
+			r.burn()
+
+## A lava rock lands: it burns what's there and knocks you (or a survivor) off your feet.
+func bomb_hit(at: Vector3) -> void:
+	burn_at(at, 1.7)
+	var d := Vector2(tanod.position.x - at.x, tanod.position.z - at.z)
+	if d.length() < 1.8 and not boat_ride:
+		_knock_back(tanod, at)
+		float_text(tanod.position + Vector3(0, 2.2, 0), "Aray!", Color("#ff9a5a"))
+	for sv in survivors:
+		if (sv.state == "following" or sv.state == "camp") and Vector2(sv.position.x - at.x, sv.position.z - at.z).length() < 1.6:
+			sv.damage(40.0)
+	rig.shake(clampf(1.0 - d.length() / 20.0, 0.0, 0.8))
+
+## Pushes someone a couple of metres away from `from`, onto ground they can stand on.
+func _knock_back(who: Node3D, from: Vector3) -> void:
+	var away := Vector2(who.position.x - from.x, who.position.z - from.z)
+	away = away.normalized() if away.length() > 0.05 else Vector2(1, 0)
+	var spot := who.position + Vector3(away.x, 0, away.y) * 2.2
+	var c := paths.cell_of(spot)
+	if paths.grid.is_point_solid(c):
+		spot = paths.cell_center(paths._nearest_open(c))
+	who.position = Vector3(spot.x, paths.height_at(spot.x, spot.z), spot.z)
+
+## Anyone standing where the lava has just come gets out of its way (to the nearest safe ground).
+func escape_lava() -> void:
+	var people: Array = [tanod]
+	for sv in survivors:
+		if sv.state == "following" or sv.state == "camp" or sv.state == "hiding":
+			people.append(sv)
+	for who in people:
+		if not hf.is_lava(who.position.x, who.position.z):
+			continue
+		var spot := _safe_ground(who.position)
+		who.position = Vector3(spot.x, paths.height_at(spot.x, spot.z), spot.z)
+		if who == tanod:
+			float_text(tanod.position + Vector3(0, 2.2, 0), "Mainit!", Color("#ff9a5a"))
+	for r in raiders:
+		if is_instance_valid(r) and not r.dead and hf.is_lava(r.position.x, r.position.z):
+			r.burn()
+
+## The closest spot to `p` that isn't lava, sea or a cliff.
+func _safe_ground(p: Vector3) -> Vector3:
+	var r := 0.6
+	while r < 10.0:
+		for k in 16:
+			var a := k * TAU / 16.0
+			var q := p + Vector3(cos(a), 0, sin(a)) * r
+			if not hf.near_lava(q.x, q.z) and hf.at(q.x, q.z) > 0.3 and not paths.grid.is_point_solid(paths.cell_of(q)):
+				return q
+		r += 0.4
+	return Vector3(camp_center.x, 0, camp_center.z)
+
+## After the eruption: black volcanic boulders beside the cooled streams, to break for stone.
+func _add_basalt() -> void:
+	for fl in hf.flows:
+		var pts: PackedVector2Array = fl.points
+		for frac in [0.3, 0.55, 0.8]:
+			var k := int((pts.size() - 1) * frac)
+			var ahead := pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]
+			var side: Vector2 = Vector2(-ahead.y, ahead.x).normalized() * (fl.widths[k] + 0.9) * (1.0 if k % 2 else -1.0)
+			var p: Vector2 = pts[k] + side
+			var h := hf.at(p.x, p.y)
+			if h < 0.5 or hf.slope(p.x, p.y) > 1.1 or not _reachable(stockpile.position, Vector3(p.x, h, p.y)):
+				continue
+			var r := ResourceNode.new()
+			r.kind = "stone"
+			r.dark = true
+			r.variant = k
+			r.position = Vector3(p.x, h, p.y)
+			_add_interactable(r)
 
 ## The crossbow's reach (the range upgrade at the workbench makes it longer); the ring on the ground follows.
 func set_shoot_range(r: float) -> void:
@@ -1339,6 +1454,8 @@ func _retry_night() -> void:
 	torches.clear()
 	barricades.clear()
 	towers.clear()
+	if day_number == ERUPTION_NIGHT:
+		volcano.reset_eruption()
 	for b in _snapshot.builds:
 		_make_structure(b[0], b[1], b[2])
 	for i in _snapshot.palisade:

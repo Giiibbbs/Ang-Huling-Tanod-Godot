@@ -27,6 +27,7 @@ const STUMP := "res://assets/kenney_nature/stump_round.glb"
 var kind := "tree"
 var uses := 0
 var variant := 0           # which model / shape, picked by whoever places it
+var dark := false          # stone: black volcanic rock (from the cooled lava) instead of grey
 ## Set for a tree that is part of the forest (drawn in a batch by Vegetation) instead of its own model.
 var forest_tree := {}
 var _body := Node3D.new()
@@ -54,7 +55,7 @@ func _ready() -> void:
 				tree.scale = Vector3.ONE * (0.34 + 0.03 * (variant % 3))
 				_body.add_child(tree)
 		"stone":
-			var grey := MeshKit.mat("#8f8a80")
+			var grey := MeshKit.mat("#3a3431" if dark else "#8f8a80")
 			for i in 3:
 				var r := MeshKit.rock(_body, 0.75 - i * 0.18, grey, Vector3((i - 1) * 0.45, 0.25 - i * 0.05, (i % 2) * 0.3))
 				r.rotation.y = i * 1.3 + variant

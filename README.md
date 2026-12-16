@@ -45,6 +45,19 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.10: Night 5, the eruption.** On Day 5 the ground shakes now and then and Bulkan smokes hard. When Night 5 falls
+the volcano erupts:
+- Lava pours over the crater rim down four old gullies (the dark channels on the mountain): three run north into the
+  sea, one runs east toward the lighthouse. No one can cross a stream while it's molten, and it lights up the
+  raiders near it.
+- Anything built in a gully burns, and raiders caught by the lava burn too. If the lava reaches you, you jump clear.
+- Glowing rocks rain down on the mountain for the first minute and a half. A red ring shows where each will land:
+  it burns what's there and knocks you over.
+- By Day 6 the lava has cooled into black rock you can walk on, with black volcanic stone to break beside it.
+- **Fire bolts** (forge, after Night 5): 2 iron + 2 coconuts (for the oil). Your bolts burst into flame and also
+  hit every raider close to the one you shot.
+- Losing Night 5 and pressing R puts the volcano back as it was at dusk.
+
 **v1.9: Night 4, the brute.** From Night 4 the last raider off most ships is a **brute** (the big Barbarian):
 - He shrugs off the first bolt (he staggers) and falls to the second.
 - He walks slower but smashes walls, Bakod and palisade sections **three times faster**, and hits the radio harder.
@@ -115,7 +128,7 @@ that grows as you bring things home. (Kenney's orange wood is recoloured to the 
 **v1.1: the volcano.** The northern mountain is now a calm, awake volcano: dark jagged rock, a crater with a
 glowing lava lake, smoke and embers. Like a real volcanic island it slopes down to the sea on every side, with low
 rocky cliffs and black sand at the water (no tall walls). Lava can't be walked on, its glow lights up enemies near
-the crater at night, and you scout from the crater rim. Lava flowing down the sides is saved for an eruption on a
+the crater at night, and you scout from the crater rim. Lava flowing down the sides came later, with the Night 5 eruption on a
 later night.
 
 **v1.0: the day.** Gathering is now the heart of the day: cut bamboo and trees, break stone, mine iron ore in a
@@ -199,7 +212,7 @@ try to land on the beaches.
 | `scripts/stockpile.gd`, `tool_rack.gd`, `scout_point.gd` | The stockpile, the tools, and the lookout spots |
 | `scripts/character_anims.gd` | Shares the KayKit animations between characters |
 | `scripts/fx.gd` | Explosions, splashes, the crossbow bolt and ship wakes |
-| `scripts/volcano.gd`, `shaders/lava.gdshader` | The volcano's lava, rocks, glow, smoke and embers (its shape is in `height_field.gd`) |
+| `scripts/volcano.gd`, `shaders/lava.gdshader` | The volcano's lava, rocks, glow, smoke and embers, and the Night 5 eruption (its shape and lava gullies are in `height_field.gd`) |
 | `scripts/vegetation.gd` | Places the trees, palms, plants and rocks from `assets/` |
 | `scripts/lighthouse.gd`, `tanod.gd`, `boat.gd`, `camera_rig.gd` | The main pieces |
 | `shaders/sky.gdshader` | Night sky with stars and moon, day sky |

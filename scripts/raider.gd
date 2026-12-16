@@ -157,6 +157,16 @@ func _barricade_in_reach() -> Node3D:
 			return b
 	return null
 
+## Caught by lava or a falling lava rock: even a brute can't shrug that off.
+func burn() -> void:
+	if dead:
+		return
+	_hits_left = 1
+	var f := Fx.fire(0.5, 12)
+	f.position = Vector3(0, 0.7, 0)
+	add_child(f)
+	hit()
+
 ## Hit by a bolt: falls, then fades away.
 func hit() -> void:
 	if dead:
