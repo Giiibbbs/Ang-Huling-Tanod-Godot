@@ -19,6 +19,7 @@ var game                         # main.gd
 var rumbling := false            # Day 5: the ground shakes now and then
 var erupting := false
 var erupted := false             # it has happened (the streams stay, hot or cooled)
+var cooled := false
 var _t := 0.0                    # seconds since the eruption started
 var _rumble_in := 8.0
 var _fronts: Array[float] = []
@@ -362,6 +363,7 @@ func _land_bomb(at: Vector3) -> void:
 ## Dawn after the eruption: the streams cool into black rock you can walk on again.
 func cool() -> void:
 	erupting = false
+	cooled = true
 	_column.emitting = false
 	_fountain.emitting = false
 	for b in _bombs:
@@ -413,5 +415,6 @@ func reset_eruption() -> void:
 	_leftovers.clear()
 	erupting = false
 	erupted = false
+	cooled = false
 	_column.emitting = false
 	_fountain.emitting = false

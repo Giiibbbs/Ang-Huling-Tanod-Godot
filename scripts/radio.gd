@@ -12,6 +12,7 @@ const REPAIR := 20.0
 const REPAIR_COST := {"scrap": 1}
 
 var hp := MAX_HP
+var invincible := false     # admin god mode
 var _light := OmniLight3D.new()
 var _bulb: StandardMaterial3D
 var _time := 0.0
@@ -35,7 +36,7 @@ func _ready() -> void:
 	add_child(_light)
 
 func damage(amount: float) -> void:
-	if _dead:
+	if _dead or invincible:
 		return
 	hp = maxf(0.0, hp - amount * armor)
 	if hp <= 0.0:

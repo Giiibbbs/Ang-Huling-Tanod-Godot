@@ -146,6 +146,8 @@ var _summary: PanelContainer
 var _summary_label := Label.new()
 var _summary_button := Button.new()
 var _tweak_panel: TweakPanel
+var _admin: AdminPanel
+var god_mode := false              # admin: the radio and the survivors can't be hurt
 var luck := RandomNumberGenerator.new()   # for things that change each game (the world itself stays the same)
 var interactables: Array = []      # everything F can be used on (Interactable)
 var stockpile: Stockpile
@@ -223,7 +225,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
-		"turn_left": [KEY_Q], "turn_right": [KEY_E], "toggle_quality": [KEY_G], "tweaks": [KEY_F1],
+		"turn_left": [KEY_Q], "turn_right": [KEY_E], "toggle_quality": [KEY_G], "tweaks": [KEY_F1], "admin": [KEY_F2], "teleport": [KEY_T],
 		"collect": [KEY_F], "build_1": [KEY_1], "build_2": [KEY_2], "build_3": [KEY_3], "build_4": [KEY_4], "build_5": [KEY_5], "map": [KEY_M],
 		"start_night": [KEY_N], "restart": [KEY_R], "cancel": [KEY_ESCAPE],
 	}
@@ -806,6 +808,9 @@ func _build_screen_effects() -> void:
 	hud_layer.add_child(_map)
 	_tweak_panel = TweakPanel.new()
 	hud_layer.add_child(_tweak_panel)
+	_admin = AdminPanel.new()
+	_admin.game = self
+	hud_layer.add_child(_admin)
 	var help := Label.new()
 	help.text = "WASD walk    Q/E turn    wheel zoom    click a lit enemy to shoot    F use    M map    G graphics    F1 tweaks"
 	help.add_theme_font_size_override("font_size", 20)
@@ -869,6 +874,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_retry_night()
 	elif event.is_action_pressed("tweaks"):
 		_tweak_panel.visible = not _tweak_panel.visible
+		_admin.visible = false
+	elif event.is_action_pressed("admin"):
+		_admin.toggle()
+		_tweak_panel.visible = false
+	elif event.is_action_pressed("teleport") and _admin.visible:
+		admin_teleport()
 	elif event.is_action_pressed("ui_accept") and phase == Phase.DAWN and _summary.visible:
 		_continue()
 
@@ -1216,7 +1227,7 @@ func _start_day(n: int) -> void:
 		_feed_survivors()
 	_spawn_survivors(n)
 	volcano.rumbling = n == ERUPTION_NIGHT
-	if n == ERUPTION_NIGHT + 1 and volcano.erupted:
+	if n == ERUPTION_NIGHT + 1 and volcano.erupted and not volcano.cooled:
 		volcano.cool()
 		_add_basalt()
 	elif n > ERUPTION_NIGHT + 1 and volcano.erupted:
@@ -1309,6 +1320,139 @@ func _continue() -> void:
 		get_tree().reload_current_scene()
 		return
 	_start_day(day_number + 1)
+
+# ---- admin controls (F2), for testing
+
+func admin_clear_enemies() -> void:
+	for r in raiders:
+		if is_instance_valid(r):
+			r.queue_free()
+	raiders.clear()
+	for b in boats:
+		if is_instance_valid(b):
+			b.queue_free()
+	boats.clear()
+
+## Day: straight to dusk and the night.
+func admin_skip_to_night() -> void:
+	if phase == Phase.DAY:
+		_begin_dusk()
+	if phase == Phase.DUSK:
+		phase_time = DUSK_LENGTH
+		_update_phase(0.0)
+
+## Ends tonight as if you held: no more ships, everyone gone, the dawn summary.
+func admin_win_night() -> void:
+	if phase == Phase.DAWN:
+		return
+	if phase == Phase.LOST:
+		_retry_night()
+	admin_skip_to_night()
+	if phase == Phase.NIGHT:
+		admin_clear_enemies()
+		_ships_sent = _ship_times.size()
+		_msg_time = 0.0
+		_night_survived()
+
+## Straight to the next morning (wins tonight if needed). On Day 7 this shows the ending.
+func admin_next_day() -> void:
+	admin_win_night()
+	if day_number >= LAST_NIGHT:
+		return
+	_summary.visible = false
+	_continue()
+
+## Jump to the morning of day `n`. Things you built and your stock stay; the volcano and the survivors
+## are set up as they would be by then.
+func admin_go_to_day(n: int) -> void:
+	admin_clear_enemies()
+	_clear_markers()
+	_summary.visible = false
+	_msg_time = 0.0
+	if radio.hp <= 0.0:
+		radio.revive(Radio.MAX_HP)
+	if n <= ERUPTION_NIGHT:
+		volcano.reset_eruption()
+	elif not volcano.erupted:
+		volcano.erupt()
+		volcano.cool()
+		_add_basalt()
+	if n > ERUPTION_NIGHT + 1:
+		volcano.cold()
+	for d in range(1, n):
+		_spawn_survivors(d)
+	_start_day(n)
+	_show_message("ADMIN: Day %d" % n, 2.0)
+
+func admin_give(amount: int) -> void:
+	for k in RESOURCE_KINDS:
+		stock[k] += amount
+	float_text(tanod.global_position + Vector3(0, 2.4, 0), "+%d of everything" % amount, Color("#ffcf9a"))
+
+## Both tools, both crossbow upgrades and every forge upgrade.
+func admin_unlock_all() -> void:
+	tools = {"axe": true, "pickaxe": true}
+	for t in interactables:
+		if is_instance_valid(t) and t is ToolRack:
+			t._axe.visible = false
+			t._pick.visible = false
+	crossbow_level = 2
+	set_shoot_range(26.0)
+	for u in Forge.UPGRADES:
+		farm.forge.done[u.key] = true
+	float_text(tanod.global_position + Vector3(0, 2.4, 0), "Everything unlocked", Color("#ffcf9a"))
+
+func set_god_mode(on: bool) -> void:
+	god_mode = on
+	radio.invincible = on
+
+func admin_heal() -> void:
+	radio.revive(Radio.MAX_HP)
+	for sv in survivors:
+		if sv.state != "dead":
+			sv.hp = Survivor.MAX_HP
+
+func admin_kill_all() -> void:
+	for r in raiders.duplicate():
+		if is_instance_valid(r) and not r.dead:
+			r.burn()
+	for b in boats:
+		if is_instance_valid(b) and not b.sinking:
+			b.hit()
+
+## Everyone found so far walks into camp (hiding or following).
+func admin_survivors_home() -> void:
+	for sv in survivors:
+		if sv.state == "hiding" or sv.state == "following":
+			sv.state = "camp"
+			var a := randf() * TAU
+			var at := camp_center + Vector3(cos(a), 0, sin(a)) * 2.5
+			sv.position = Vector3(at.x, paths.height_at(at.x, at.z), at.z)
+			survivor_arrived(sv)
+			sv._show_label()
+
+func admin_offerings() -> void:
+	lapu_shrine.offerings = LapuShrine.NEEDED
+	float_text(tanod.global_position + Vector3(0, 2.4, 0), "Lapu-Lapu has his offerings", Color("#ffcf9a"))
+
+func admin_pages() -> void:
+	for id in PAGES:
+		if not id in pages_read:
+			pages_read.append(id)
+			task_progress(id)
+
+## The tanod appears where the mouse points (on land you can stand on).
+func admin_teleport() -> void:
+	var p = _mouse_ground()
+	if p == null or boat_ride:
+		return
+	var at: Vector3 = p
+	if hf.at(at.x, at.z) < 0.2 or paths.grid.is_point_solid(paths.cell_of(at)):
+		at = _safe_ground(at)
+	tanod.position = Vector3(at.x, paths.height_at(at.x, at.z), at.z)
+	for sv in survivors:
+		if sv.state == "following":
+			sv.position = tanod.position + Vector3(1.5, 0, 0)
 
 # ---- the eruption (Night 5)
 
@@ -2056,7 +2200,7 @@ func palisade_slots() -> Array:
 ## Today's new survivor (if any) appears hiding at their place.
 func _spawn_survivors(day: int) -> void:
 	for data in SURVIVORS:
-		if data.day != day:
+		if data.day != day or survivors.any(func(sv): return sv.who == data.name):
 			continue
 		var spot: Vector3 = _wreck_spot if data.place == "wreck" else places.spots.get(data.place, camp_center)
 		var at := spot

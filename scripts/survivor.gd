@@ -266,7 +266,7 @@ func _guard(delta: float, speed: float) -> void:
 
 ## Hit by raiders at night.
 func damage(amount: float) -> void:
-	if state == "dead" or state == "hiding":
+	if state == "dead" or state == "hiding" or game.god_mode:
 		return
 	hp -= amount
 	if hp <= 0.0:

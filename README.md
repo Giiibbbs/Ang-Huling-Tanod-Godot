@@ -45,6 +45,11 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**Admin panel (F2).** Testing controls, so you can jump straight to any part of the game: skip to night, win the
+night, next day, go to any day (the volcano and the survivors are set up as they'd be by then), game speed x1 to x8,
+and cheats (+20 of everything, all tools and upgrades, god mode for the radio and survivors, fix the radio, kill all
+raiders, survivors to camp, Lapu-Lapu's 3 offerings, all journal pages). While it's open, T teleports you to the mouse.
+
 **v1.10: Night 5, the eruption.** On Day 5 the ground shakes now and then and Bulkan smokes hard. When Night 5 falls
 the volcano erupts:
 - Lava pours over the crater rim down four old gullies (the dark channels on the mountain): three run north into the
@@ -185,6 +190,8 @@ try to land on the beaches.
 | 4 | Build a Pader (stone wall), after Night 1 |
 | 5 | Build a Patibong (spike trap), from Day 4 |
 | F1 | Tweak panel (balance the game while playing) |
+| F2 | Admin panel for testing: skip to night, win the night, next day, go to any day, speed x1-x8, +20 of everything, all tools and upgrades, god mode, kill all raiders, survivors to camp, Lapu-Lapu's offerings, all pages |
+| T | Teleport to the mouse (only while the admin panel is open) |
 | G | Graphics: Low / Medium / High (saved; Low is for slower PCs) |
 
 ## Code map
@@ -205,6 +212,7 @@ try to land on the beaches.
 | `scripts/banca.gd`, `lapu_shrine.gd`, `map_screen.gd` | The rowboat, the offerings altar, and the map (M) |
 | `scripts/places.gd` | The barangay ruins, kapilya, Spanish fort and mangroves (and the cannon and bell) |
 | `scripts/spot.gd`, `page.gd` | Simple "do something here" spots (repair, fish) and the journal pages |
+| `scripts/admin_panel.gd` | The admin panel (F2): testing controls |
 | `scripts/tweaks.gd`, `tweak_panel.gd` | The numbers that set difficulty, and the F1 panel to change them |
 | `design/game-brief.md` | The plan for the whole game |
 | `scripts/interactable.gd` | The base for everything F works on (prompt, hold time, tool, result) |
