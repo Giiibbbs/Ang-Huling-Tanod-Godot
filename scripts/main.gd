@@ -37,8 +37,11 @@ const NIGHTS := [
 
 # ---- the day: gathering
 # (carry limit: Tweaks.carry_limit)
-const RESOURCE_KINDS := ["wood", "stone", "scrap", "iron", "fish", "sand"]
-const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "iron": "iron", "fish": "fish", "sand": "sand"}
+const RESOURCE_KINDS := ["wood", "stone", "scrap", "iron", "sand", "fish", "coconut", "kamote", "gabi", "rice"]
+const RESOURCE_NAMES := {"wood": "wood", "stone": "stone", "scrap": "scrap", "iron": "iron", "sand": "sand",
+	"fish": "fish", "coconut": "coconut", "kamote": "kamote", "gabi": "gabi", "rice": "rice"}
+## Food, in the order it's eaten at breakfast.
+const FOOD := ["fish", "coconut", "kamote", "gabi", "rice"]
 const SANDBAG_COST := {"sand": 6}
 
 # ---- the story: the radio each morning gives a task, and journal pages are found around the island
@@ -87,8 +90,10 @@ var phase := Phase.DAY
 var phase_time := 0.0
 var _ships_sent := 0
 ## What is in the stockpile (building and repairs use this) and what is in the tanod's hands.
-var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "fish": 0, "sand": 0}
-var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "fish": 0, "sand": 0}
+var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "sand": 0, "fish": 0, "coconut": 0, "kamote": 0, "gabi": 0, "rice": 0}
+var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "sand": 0, "fish": 0, "coconut": 0, "kamote": 0, "gabi": 0, "rice": 0}
+var farm: Farm
+var _ore_pos := Vector3.ZERO
 var _palisade_slots: Array = []      # PalisadeSlot, in a ring around the camp
 var places: Places
 var pages_read: Array = []
@@ -336,12 +341,19 @@ func _build_props() -> void:
 	_vegetation = Vegetation.new()
 	_vegetation.name = "Vegetation"
 	add_child(_vegetation)
-	_vegetation.clear_areas = places.clear_areas
+	farm = Farm.new()
+	farm.game = self
+	farm.hf = hf
+	farm.name = "Farm"
+	add_child(farm)
+	farm.build(stockpile.position, places.spots.mangroves, _ore_pos)
+	_vegetation.clear_areas = places.clear_areas + farm.clear_areas
 	_vegetation.populate(hf, rng, keep_clear)
+	farm.add_palms(_vegetation.palm_spots)
 	_make_forest_choppable()
 
 	# grass, kept off paths around the buildings
-	var bare := [[places.spots.kapilya, 4.2], [places.spots.fort, 4.8]]
+	var bare := [[places.spots.kapilya, 4.2], [places.spots.fort, 4.8]] + farm.clear_areas
 	_grass = TerrainBuilder.build_grass(hf, rng, 45000, keep_clear, bare)
 	add_child(_grass)
 	_build_fireflies()
@@ -964,15 +976,21 @@ func nearest_enemy(from: Vector3, reach: float) -> Node3D:
 func _fire_at(target: Node3D) -> void:
 	_reload = Tweaks.crossbow_reload * (0.55 if crossbow_level > 0 else 1.0)
 	tanod.shoot_at(target.global_position)
-	fire_bolt(tanod.global_position + Vector3(0, 1.0, 0), target)
+	fire_bolt(tanod.global_position + Vector3(0, 1.0, 0), target, farm.forge.has("arrowheads"))
 
 ## A bolt from `from` to a target (used by the tanod and the watchtowers). The target is hit when it lands.
-func fire_bolt(from: Vector3, target: Node3D) -> void:
+## With iron arrowheads (`pierce`), the bolt also hits another raider standing close behind the first.
+func fire_bolt(from: Vector3, target: Node3D, pierce := false) -> void:
 	target.targeted = true
 	var to := target.global_position + Vector3(0, 0.8, 0)
 	Fx.bolt(self, from, to, func() -> void:
 		if is_instance_valid(target):
-			target.hit())
+			target.hit()
+		if pierce:
+			for r in raiders:
+				if is_instance_valid(r) and r != target and not r.dead and Vector2(r.position.x - to.x, r.position.z - to.z).length() < 2.5:
+					r.hit()
+					break)
 
 func _on_boat_landed(b: Boat) -> void:
 	landed_count += 1
@@ -1143,9 +1161,16 @@ func _start_day(n: int) -> void:
 		_summary.visible = false
 	# breakfast: a fish from the stockpile makes the tanod work faster all day
 	busog = false
-	if n > 1 and stock.fish > 0:
-		stock.fish -= 1
-		busog = true
+	var ate := ""
+	if n > 1:
+		for k in FOOD:
+			if stock[k] > 0:
+				stock[k] -= 1
+				busog = true
+				ate = k
+				break
+		if farm:
+			farm.new_day()
 	if fishing_spot:
 		fishing_spot.refill()
 	_set_task()
@@ -1153,7 +1178,7 @@ func _start_day(n: int) -> void:
 		_show_message("DAY 1 OF 7\nRADIO: \"%s\"\nTake the tools from the workbench, gather (F), build (1, 2, 3), and scout. Protect the radio." % TASKS[0].radio, 9.0)
 	else:
 		var more := "They will land on %d beaches at once tonight." % count if count > 1 else "Scout where they will land."
-		var food := "You ate a fish: busog! You work faster today." if busog else "No fish for breakfast. (Fish at the mangroves: a full stomach makes you work faster.)"
+		var food := ("You ate a %s for breakfast: busog! You work faster today." % ate) if busog else "Nothing to eat this morning. (Fish, coconuts, kamote, gabi or rice in the stockpile: a full stomach makes you work faster.)"
 		_show_message("DAY %d OF 7\nRADIO: \"%s\"\n%s  %s" % [n, TASKS[n - 1].radio, food, more], 9.0)
 
 ## When each of tonight's ships sets out: spread over most of the night, a little random.
@@ -1353,8 +1378,13 @@ func _update_hud() -> void:
 			_hud.text = "NIGHT %d/7" % day_number
 	var bow := "ready" if _reload <= 0.0 else "reloading"
 	var pile := []
+	var food := 0
 	for k in RESOURCE_KINDS:
-		pile.append("%s %d" % [str(RESOURCE_NAMES[k]).capitalize(), stock[k]])
+		if k in FOOD:
+			food += stock[k]
+		else:
+			pile.append("%s %d" % [str(RESOURCE_NAMES[k]).capitalize(), stock[k]])
+	pile.append("Food %d" % food)
 	var hands := []
 	for k in RESOURCE_KINDS:
 		if carry[k] > 0:
@@ -1563,6 +1593,7 @@ func _place_ore_cave(post: Vector3, spots: Array) -> Vector3:
 	ore.kind = "ore"
 	ore.position = Vector3(at.x - up.x * 0.3, hf.at(at.x - up.x * 0.3, at.z - up.y * 0.3) - 0.05, at.z - up.y * 0.3)
 	_add_interactable(ore)
+	_ore_pos = ore.position
 	_add_page(Vector3(at.x - up.x * 1.2, hf.at(at.x - up.x * 1.2, at.z - up.y * 1.2) + 0.05, at.z - up.y * 1.2) + Vector3(0.8, 0, 0.5), "lolo")
 	_spawns.append({"kind": "ore", "variant": 0, "position": ore.position, "yaw": 0.0, "node": ore})
 	return at
@@ -1619,7 +1650,7 @@ func _work(input: Vector2, delta: float) -> bool:
 	if t != _work_target:
 		_work_target = t
 		_work_progress = 0.0
-	_work_progress += delta * (1.4 if busog else 1.0)
+	_work_progress += delta * (1.4 if busog else 1.0) * (1.35 if farm.forge.has("tools") else 1.0)
 	tanod.work(t.focus(), t.tool_name(self), t.motion(), delta)
 	if _work_progress >= t.work_time(self):
 		_work_progress = 0.0
@@ -2014,7 +2045,8 @@ func room() -> int:
 
 func carry_add(kind: String, n: int) -> void:
 	carry[kind] += n
-	var colors := {"wood": Color("#ffd89a"), "stone": Color("#e6e2da"), "scrap": Color("#cfe3ff"), "iron": Color("#ffb48a"), "fish": Color("#a8e0ff"), "sand": Color("#f2e2b0")}
+	var colors := {"wood": Color("#ffd89a"), "stone": Color("#e6e2da"), "scrap": Color("#cfe3ff"), "iron": Color("#ffb48a"), "fish": Color("#a8e0ff"), "sand": Color("#f2e2b0"),
+		"coconut": Color("#e8d2b0"), "kamote": Color("#e0a0d0"), "gabi": Color("#d8c8a8"), "rice": Color("#fff0a0")}
 	_float_text(tanod.global_position + Vector3(0, 2.2, 0), "+%d %s" % [n, RESOURCE_NAMES[kind]], colors[kind])
 	if room() <= 0:
 		_float_text(tanod.global_position + Vector3(0, 3.0, 0), "Hands full: back to the stockpile", Color("#fff1b0"))

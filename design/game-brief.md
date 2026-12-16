@@ -105,7 +105,7 @@ A tweak panel lets us tune it by playing.
 2. **v1.4 (done):** the island's places, radio tasks, journal pages, fishing, the bell and the cannon.
 3. **v1.5 (done):** the banca, Lapu-Lapu's offerings, the map (M), scouts, the stone wall, the crossbow upgrade.
 4. **v1.6 (done):** the camp palisade and sandbags (sand from the beaches).
-5. **v1.7:** farming: kamote/gabi garden by the camp, rice paddies in the lowlands, coconuts from the palms,
+5. **v1.7 (done):** farming: kamote/gabi garden by the camp, rice paddies in the lowlands, coconuts from the palms,
    baklad fish traps on the beaches, and a forge at the volcano cave (iron into better arrowheads and tools).
 6. **v1.8:** survivors (found in the ruins, chapel and mangroves), survivor huts and jobs.
 7. **v1.9:** Night 4 (brute, spike trap, range upgrade).

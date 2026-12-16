@@ -45,6 +45,15 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.7: farming and the forge.** Food now comes from all over the island, and a full stomach (busog) makes the
+tanod work 40% faster that day (one food is eaten each morning, if the stockpile has any):
+- **Kamote and gabi garden** (six plots west of the camp): tap F to plant; kamote is ready in 2 days, gabi in 3.
+- **Rice paddies** (four flooded fields): ready in 3 days, 4 rice each.
+- **Coconuts**: climb any beach palm (one coconut a day each).
+- **Baklad fish traps**: build one off each beach (4 wood); 2 fish wait in it every morning.
+- **The forge** at the volcano's iron cave: iron arrowheads (your bolts can hit a second raider), better tools
+  (work 35% faster), and bolt tips for the watchtowers (they reload faster).
+
 **v1.6: the camp's last line.**
 - **Palisade**: a ring of marked spots around the camp (about 14 sections, two of them gates). Press F at a mark to
   build a section of tall bamboo stakes (2 wood each). Raiders must hack through to reach the radio; broken sections
@@ -157,6 +166,7 @@ try to land on the beaches.
 | `scripts/mesh_kit.gd` | Helpers for flat-shaded low-poly shapes |
 | `scripts/radio.gd`, `raider.gd`, `island_paths.gd` | The radio, the raiders, and how raiders find their way |
 | `scripts/structures.gd`, `torch_post.gd`, `barricade.gd`, `watchtower.gd` | Things you build |
+| `scripts/farm.gd`, `plot.gd`, `baklad.gd`, `forge.gd` | The garden, rice paddies, coconuts, fish traps and the forge |
 | `scripts/palisade_slot.gd` | The marked spots for the camp palisade |
 | `scripts/banca.gd`, `lapu_shrine.gd`, `map_screen.gd` | The rowboat, the offerings altar, and the map (M) |
 | `scripts/places.gd` | The barangay ruins, kapilya, Spanish fort and mangroves (and the cannon and bell) |

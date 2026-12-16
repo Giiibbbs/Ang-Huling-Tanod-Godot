@@ -17,6 +17,8 @@ var small_plants: Array[MultiMeshInstance3D] = []   # flowers, ferns, pebbles: t
 ## Every forest tree you can chop: {file, xf (its place, turn and size), copies: [[multimesh, index, part offset], ...]}.
 ## Chopping hides its copies in the batch; growing back shows them again.
 var forest: Array = []
+## Where each beach palm stands (they can be climbed for coconuts).
+var palm_spots: Array = []
 const CHOPPABLE := ["trees", "mountain trees"]
 
 ## Fills the island. keep_clear: spots (Vector3) to leave empty, like the lighthouse.
@@ -131,6 +133,9 @@ func _scatter(label: String, files: Array, count: int, size: Vector2, grows_here
 		for key in by_tile:
 			var list: Array = by_tile[key]
 			var entries: Array = []
+			if label == "palms":
+				for t in list:
+					palm_spots.append((t as Transform3D).origin)
 			if label in CHOPPABLE:
 				for t in list:
 					var e := {"file": files[k], "xf": t, "copies": []}

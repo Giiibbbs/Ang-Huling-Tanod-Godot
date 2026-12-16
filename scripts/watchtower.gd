@@ -36,5 +36,5 @@ func _process(delta: float) -> void:
 		return
 	var target = game.nearest_enemy(global_position, Tweaks.tower_range)
 	if target != null:
-		_cooldown = Tweaks.tower_reload
+		_cooldown = Tweaks.tower_reload * (0.7 if game.farm.forge.has("tower_tips") else 1.0)
 		game.fire_bolt(global_position + Vector3(0, 2.8, 0), target)
