@@ -5,6 +5,8 @@ extends Node3D
 ## One crossbow bolt stops it. Model: KayKit "Adventurers", Rogue (hooded) (CC0).
 
 signal died(raider: Raider)
+## The Kapitan, hurt badly: he blows his horn and more raiders come ashore.
+signal rallied(raider: Raider)
 
 const SPEED := 2.3                  # default; the live value is Tweaks.raider_speed
 const ATTACK_RANGE := 1.6
@@ -22,6 +24,10 @@ var scout := false
 ## A brute (from Night 4): big and slow, takes two hits, and smashes walls three times as fast.
 var brute := false
 var _hits_left := 1
+## The Kapitan (Night 7): the boss. Takes CAPTAIN_HP hits, goes straight for the radio, smashes walls,
+## and calls more raiders when hurt. Model: KayKit Knight in dark red.
+var captain := false
+const CAPTAIN_HP := 10
 
 ## The villagers at the camp: raiders who come close go for them.
 var survivors: Array = []
@@ -35,11 +41,29 @@ var _ring_mat := StandardMaterial3D.new()
 var _doing := ""
 
 func _ready() -> void:
-	var file := "Barbarian" if brute else ("Rogue" if scout else "Rogue_Hooded")
+	var file := "Knight" if captain else ("Barbarian" if brute else ("Rogue" if scout else "Rogue_Hooded"))
 	var body: Node3D = load("res://assets/kaykit_adventurers/%s.glb" % file).instantiate()
-	body.scale = Vector3.ONE * (0.9 if brute else (0.64 if scout else 0.72))
-	_hits_left = 2 if brute else 1
+	body.scale = Vector3.ONE * (1.05 if captain else (0.9 if brute else (0.64 if scout else 0.72)))
+	_hits_left = CAPTAIN_HP if captain else (2 if brute else 1)
 	add_child(body)
+	if captain:
+		# dark red armour, and his title over his head
+		var tint := StandardMaterial3D.new()
+		tint.albedo_color = Color(0.45, 0.02, 0.02, 0.45)
+		tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for mi in body.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_overlay = tint
+		var title := Label3D.new()
+		title.text = "KAPITAN"
+		title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		title.font_size = 56
+		title.outline_size = 12
+		title.modulate = Color("#ff7a5a")
+		title.pixel_size = 0.01
+		title.position = Vector3(0, 2.8, 0)
+		title.no_depth_test = true
+		add_child(title)
 	_anim = CharacterAnims.attach(body)
 	# a ring at the feet when lit, so you know you can shoot it
 	var ring := MeshInstance3D.new()
@@ -73,8 +97,8 @@ func _process(delta: float) -> void:
 	if dead:
 		return
 	_ring_mat.albedo_color.a = (0.6 + sin(Time.get_ticks_msec() * 0.012) * 0.3) if is_lit else 0.0
-	# a villager close by? go for them first
-	var sv = _survivor_near(4.0)
+	# a villager close by? go for them first (the Kapitan doesn't stop for them)
+	var sv = null if captain else _survivor_near(4.0)
 	if sv != null:
 		var dv := Vector2(sv.position.x - position.x, sv.position.z - position.z)
 		_face(dv)
@@ -103,7 +127,7 @@ func _process(delta: float) -> void:
 	if wall != null:
 		_face(Vector2(wall.position.x - position.x, wall.position.z - position.z))
 		_play("general/Use_Item")
-		wall.damage(BARRICADE_DAMAGE * (3.0 if brute else 1.0) * delta)
+		wall.damage(BARRICADE_DAMAGE * (3.0 if brute or captain else 1.0) * delta)
 		return
 	_repath -= delta
 	if _repath <= 0.0:
@@ -143,7 +167,7 @@ func _face(d: Vector2) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.y), 0.2)
 
 func _speed_mul() -> float:
-	return 1.7 if scout else (0.8 if brute else 1.0)
+	return 1.7 if scout else (0.8 if brute else (0.85 if captain else 1.0))
 
 func _survivor_near(r: float):
 	for s in survivors:
@@ -156,6 +180,19 @@ func _barricade_in_reach() -> Node3D:
 		if is_instance_valid(b) and Vector2(b.position.x - position.x, b.position.z - position.z).length() < 1.9:
 			return b
 	return null
+
+## How many more hits he can take (the Kapitan's health bar).
+func hits_left() -> int:
+	return _hits_left
+
+## Several hits at once (Lapu-Lapu's spirit on the Kapitan).
+func wound(n: int) -> void:
+	for k in n:
+		if dead:
+			return
+		if _hits_left == 1 and k < n - 1:
+			return             # leaves him standing: the last blow is yours
+		hit()
 
 ## Caught by lava or a falling lava rock: even a brute can't shrug that off.
 func burn() -> void:
@@ -172,8 +209,10 @@ func hit() -> void:
 	if dead:
 		return
 	_hits_left -= 1
+	if captain and _hits_left == CAPTAIN_HP / 2:
+		rallied.emit(self)
 	if _hits_left > 0:
-		# a brute shrugs off the first hit
+		# a brute shrugs off the first hit (the Kapitan, many)
 		targeted = false
 		_anim.play("general/Hit_A", 0.05)
 		_doing = "hit"

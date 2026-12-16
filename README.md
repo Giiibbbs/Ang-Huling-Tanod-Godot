@@ -45,6 +45,25 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.11: Nights 6 and 7, the Kapitan, and the rescue. The whole story can now be played from Day 1 to the seventh dawn.**
+- **The fire ship (Nights 6 and 7).** A big Kordan ship drops anchor in deep water off the camp. It shoots a flaming
+  arrow every 7 seconds at a watchtower, a wooden wall or palisade section, or the radio.
+  - **Sunog!** A fire eats away at whatever it's on. Walls lose strength, a watchtower burns down after 25 seconds,
+    and the radio takes damage. Walk up and tap F to put it out (fires come first when several things are close).
+  - A villager at the camp puts out a fire near them after 8 seconds.
+  - The fire ship is lit by its own deck fires, so you can always shoot it. It takes 4 bolts to sink; the fort's
+    cannon works on it too. Stone walls (Pader) don't burn.
+- **The Kapitan (Night 7).** Halfway through the last night, his flagship sails for the dock. It's too big to sink
+  with bolts. He comes ashore with two raiders:
+  - He takes 10 hits (a red KAPITAN bar shows under the radio's), smashes walls three times as fast, and ignores
+    villagers on his way to the radio.
+  - Half beaten, he blows his horn and two more raiders come off his ship.
+  - Lapu-Lapu's spirit knocks off half his strength (the last blow is yours). Every other raider falls.
+  - When he falls, the rest of the Kordan run for the sea and no more ships come.
+- **The seventh dawn.** The coast guard ship sails in to the dock, blue light flashing. The ending depends on how
+  many villagers you saved (all five, some, or none), mentions whether the Kapitan fell and how many journal pages
+  you found, and closes with the tanod's last logbook line.
+
 **Admin panel (F2).** Testing controls, so you can jump straight to any part of the game: skip to night, win the
 night, next day, go to any day (the volcano and the survivors are set up as they'd be by then), game speed x1 to x8,
 and cheats (+20 of everything, all tools and upgrades, god mode for the radio and survivors, fix the radio, kill all
@@ -220,6 +239,7 @@ try to land on the beaches.
 | `scripts/stockpile.gd`, `tool_rack.gd`, `scout_point.gd` | The stockpile, the tools, and the lookout spots |
 | `scripts/character_anims.gd` | Shares the KayKit animations between characters |
 | `scripts/fx.gd` | Explosions, splashes, the crossbow bolt and ship wakes |
+| `scripts/fire_ship.gd`, `scripts/blaze.gd` | Nights 6-7: the fire ship that shoots flaming arrows, and the fires you put out |
 | `scripts/volcano.gd`, `shaders/lava.gdshader` | The volcano's lava, rocks, glow, smoke and embers, and the Night 5 eruption (its shape and lava gullies are in `height_field.gd`) |
 | `scripts/vegetation.gd` | Places the trees, palms, plants and rocks from `assets/` |
 | `scripts/lighthouse.gd`, `tanod.gd`, `boat.gd`, `camera_rig.gd` | The main pieces |

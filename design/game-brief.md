@@ -110,5 +110,5 @@ A tweak panel lets us tune it by playing.
 6. **v1.8 (done):** survivors (found in the ruins, chapel and mangroves), survivor huts and jobs.
 7. **v1.9 (done):** Night 4 (brute, spike trap, range upgrade).
 8. **v1.10 (done):** Night 5, the eruption (lava streams, falling rocks, fire bolts).
-9. **v1.11:** Nights 6–7 (fire-arrow ship, captain boss, rescue ending).
+9. **v1.11 (done):** Nights 6–7 (fire-arrow ship, captain boss, rescue ending). The story is complete.
 10. **Then:** menus, saving, sound, better graphics.

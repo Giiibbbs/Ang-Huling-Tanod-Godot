@@ -424,7 +424,7 @@ func _process(delta: float) -> void:
 	var best: Node3D = null
 	var best_d := CANNON_RANGE
 	for b in game.boats:
-		if is_instance_valid(b) and not b.sinking and not b.targeted:
+		if is_instance_valid(b) and not b.sinking and not b.targeted and not b.unsinkable:
 			var d := Vector2(b.global_position.x - from.x, b.global_position.z - from.z).length()
 			if d < best_d:
 				best_d = d

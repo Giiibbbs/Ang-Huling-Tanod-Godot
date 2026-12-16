@@ -26,6 +26,8 @@ const DUSK_LENGTH := 4.0
 # (day length, night length, raiders per ship: see Tweaks)
 const LAST_NIGHT := 7
 const ERUPTION_NIGHT := 5
+const FIRE_SHIP_NIGHT := 6       # from this night a fire ship shoots flaming arrows at the camp
+const CAPTAIN_NIGHT := 7         # the Kapitan comes ashore
 const FIRE_RADIUS := 2.2        # a fire bolt also hits raiders this close to where it lands
 ## Each night: how many ships, and on how many beaches they land at once. New enemy types come in later versions.
 const NIGHTS := [
@@ -147,7 +149,17 @@ var _summary_label := Label.new()
 var _summary_button := Button.new()
 var _tweak_panel: TweakPanel
 var _admin: AdminPanel
-var god_mode := false              # admin: the radio and the survivors can't be hurt
+var god_mode := false
+# ---- nights 6 and 7
+var blazes: Array = []             # fires burning on things you built
+var captain: Raider = null         # the Kapitan, once ashore
+var captain_down := false
+var _fire_ship_time := INF
+var _captain_time := INF
+var _fire_anchor := Vector2.INF
+var _boss_box: VBoxContainer
+var _boss_bar := ProgressBar.new()
+var _rescue_ship: Node3D              # admin: the radio and the survivors can't be hurt
 var luck := RandomNumberGenerator.new()   # for things that change each game (the world itself stays the same)
 var interactables: Array = []      # everything F can be used on (Interactable)
 var stockpile: Stockpile
@@ -674,6 +686,31 @@ func _build_screen_effects() -> void:
 	_radio_bar.add_theme_stylebox_override("background", back)
 	radio_box.add_child(_radio_bar)
 	hud_layer.add_child(radio_box)
+	# the Kapitan's health, under the radio's
+	_boss_box = VBoxContainer.new()
+	_boss_box.anchor_left = 0.5
+	_boss_box.anchor_right = 0.5
+	_boss_box.offset_left = -170
+	_boss_box.offset_right = 170
+	_boss_box.offset_top = 62
+	var boss_title := Label.new()
+	boss_title.text = "KAPITAN"
+	boss_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_title.add_theme_font_size_override("font_size", 16)
+	boss_title.add_theme_color_override("font_color", Color("#ff9a7a"))
+	boss_title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	_boss_box.add_child(boss_title)
+	_boss_bar.max_value = Raider.CAPTAIN_HP
+	_boss_bar.show_percentage = false
+	_boss_bar.custom_minimum_size = Vector2(340, 12)
+	var bfill := StyleBoxFlat.new()
+	bfill.bg_color = Color("#8a1a1a")
+	bfill.set_corner_radius_all(5)
+	_boss_bar.add_theme_stylebox_override("fill", bfill)
+	_boss_bar.add_theme_stylebox_override("background", back)
+	_boss_box.add_child(_boss_bar)
+	_boss_box.visible = false
+	hud_layer.add_child(_boss_box)
 	# resources and score, under the phase line
 	_res_label.position = Vector2(24, 58)
 	_res_label.add_theme_font_size_override("font_size", 20)
@@ -911,16 +948,18 @@ func _process(delta: float) -> void:
 
 	_update_phase(delta)
 	_reload = maxf(0.0, _reload - delta)
-	for b in boats.duplicate():
-		if not is_instance_valid(b):      # a ship that was removed without telling us: forget it
-			boats.erase(b)
-			continue
-		b.is_lit = _is_lit(b.position)
-	for r in raiders.duplicate():
-		if not is_instance_valid(r):
-			raiders.erase(r)
-			continue
+	if boats.any(func(b) -> bool: return not is_instance_valid(b)):
+		# a ship that was removed without telling us: forget it
+		boats.assign(boats.filter(func(b) -> bool: return is_instance_valid(b)))
+	if raiders.any(func(r) -> bool: return not is_instance_valid(r)):
+		raiders.assign(raiders.filter(func(r) -> bool: return is_instance_valid(r)))
+	for b in boats:
+		b.is_lit = not b.unsinkable and (_is_lit(b.position) or (b is FireShip and b.anchored))
+	for r in raiders:
 		r.is_lit = _is_lit(r.position)
+	_boss_box.visible = is_instance_valid(captain) and not captain.dead
+	if _boss_box.visible:
+		_boss_bar.value = captain.hits_left()
 	_update_ghost()
 	if _range_decal:
 		_range_decal.position = tanod.global_position + Vector3(0, 2, 0)
@@ -1050,23 +1089,15 @@ func _on_boat_landed(b: Boat) -> void:
 	else:
 		at = hf.nearest_spot(at.x, at.z, 0.3, 2.0)
 	for k in Tweaks.raiders_per_ship:
-		var r := Raider.new()
-		r.scout = day_number >= 3 and k == 0      # from Night 3, one in each landing party is a fast scout
-		r.brute = day_number >= 4 and k == Tweaks.raiders_per_ship - 1 and k > 0   # from Night 4, one is a brute
-		r.paths = paths
-		r.radio = radio
-		r.barricades = barricades
-		r.survivors = survivors
-		r.position = at + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
-		r.position.y = paths.height_at(r.position.x, r.position.z)
-		add_child(r)
-		r.died.connect(_on_raider_died)
-		raiders.append(r)
+		# from Night 3, one in each landing party is a fast scout; from Night 4, one is a brute
+		_spawn_raider(at, day_number >= 3 and k == 0, day_number >= 4 and k == Tweaks.raiders_per_ship - 1 and k > 0)
 	_show_message("Raiders landed! Stop them before they reach the radio.", 3.0)
 
 func _on_raider_died(r: Raider) -> void:
 	raiders_stopped += 1
 	raiders.erase(r)
+	if r.captain:
+		_captain_falls()
 
 func _on_boat_sunk(b: Boat) -> void:
 	sunk_count += 1
@@ -1171,12 +1202,23 @@ func _update_phase(delta: float) -> void:
 				var hint := "Aim the lighthouse with the mouse. Shoot what the light finds." if day_number == 1 else "%d ships are coming." % _ship_times.size()
 				_show_message("NIGHT %d\n%s" % [day_number, hint], 4.0)
 				_clear_markers()
+				_plan_specials()
+				if day_number == FIRE_SHIP_NIGHT:
+					_show_message("NIGHT %d\n%s\nA big ship with fire on its deck is coming. It will shoot flaming arrows at the camp:\nput out fires with F, and sink it (4 hits)." % [day_number, hint], 7.0)
+				elif day_number == CAPTAIN_NIGHT:
+					_show_message("THE LAST NIGHT\n%s\nThe Kordan's Kapitan himself is coming. Hold the radio until dawn." % hint, 7.0)
 				if day_number == ERUPTION_NIGHT:
 					volcano.erupt()
 					_show_message("NIGHT %d\nBULKAN IS ERUPTING!\nLava is running down the black gullies and rocks are falling on the mountain. %s" % [day_number, hint], 6.0)
 		Phase.NIGHT:
 			if day_number == LAST_NIGHT and not lapu_used and lapu_shrine.offerings >= LapuShrine.NEEDED and _radio_in_danger():
 				_lapu_rises()
+			if phase_time >= _fire_ship_time:
+				_fire_ship_time = INF
+				_spawn_fire_ship()
+			if phase_time >= _captain_time:
+				_captain_time = INF
+				_spawn_flagship()
 			while _ships_sent < _ship_times.size() and phase_time >= _ship_times[_ships_sent]:
 				_spawn_ship(tonight_beaches[_ships_sent % tonight_beaches.size()])
 				_ships_sent += 1
@@ -1305,6 +1347,9 @@ func _night_survived() -> void:
 	var sunk: int = sunk_count - _night_start.get("sunk", 0)
 	var stopped: int = raiders_stopped - _night_start.get("stopped", 0)
 	var landed: int = landed_count - _night_start.get("landed", 0)
+	if day_number >= LAST_NIGHT and _rescue_ship == null:
+		_rescue_arrives()
+		return
 	if day_number >= LAST_NIGHT:
 		_summary_label.text = "THE SEVENTH DAWN\n\nA ship's horn across the water: the coast guard is here.\nYou held Isla Dulo for seven nights, and saved %d of %d villagers.\n\nShips sunk: %d     Raiders stopped: %d     Radio: %d%%\n\n\"May natitira pa tayo.\"" % [alive_survivors().size(), SURVIVORS.size(), sunk_count, raiders_stopped, int(radio.hp)]
 		_summary_button.text = "New game  (Ctrl+R)"
@@ -1320,6 +1365,237 @@ func _continue() -> void:
 		get_tree().reload_current_scene()
 		return
 	_start_day(day_number + 1)
+
+# ---- nights 6 and 7: the fire ship, the Kapitan, the rescue
+
+## Tonight's special ships: the fire ship (Nights 6-7) and the Kapitan's flagship (Night 7).
+func _plan_specials() -> void:
+	_fire_ship_time = Tweaks.night_length * 0.22 if day_number >= FIRE_SHIP_NIGHT else INF
+	_captain_time = Tweaks.night_length * 0.5 if day_number >= CAPTAIN_NIGHT else INF
+
+## Where the fire ship drops anchor: in deep water off the shore nearest the camp, with open sea behind it
+## (so it can sail straight in).
+func _fire_anchor_spot() -> Vector2:
+	if _fire_anchor != Vector2.INF:
+		return _fire_anchor
+	var c := Vector2(camp_center.x, camp_center.z)
+	var best := Vector2.INF
+	var best_d := INF
+	for k in 48:
+		var dir := Vector2.from_angle(k * TAU / 48.0)
+		var d := 4.0
+		while d < 60.0 and hf.at(c.x + dir.x * d, c.y + dir.y * d) > -0.6:
+			d += 0.5
+		var clear := true
+		var e := d + 6.0
+		while e < d + 40.0:
+			if hf.at(c.x + dir.x * e, c.y + dir.y * e) > -0.5:
+				clear = false
+				break
+			e += 1.0
+		if clear and d < best_d:
+			best_d = d
+			best = c + dir * (d + 6.0)
+	_fire_anchor = best
+	return best
+
+func _spawn_fire_ship() -> void:
+	var anchor := _fire_anchor_spot()
+	var out := (anchor - Vector2(camp_center.x, camp_center.z)).normalized()
+	var s := FireShip.new()
+	s.hf = hf
+	s.game = self
+	s.anchor = anchor
+	var start := anchor + out * 30.0
+	s.position = Vector3(start.x, Boat.WATER_Y, start.y)
+	add_child(s)
+	s.aim_at(anchor)
+	s.sunk.connect(_on_boat_sunk)
+	s.sunk.connect(func(_b) -> void:
+		_show_message("The fire ship is sinking!", 3.0))
+	boats.append(s)
+	if places.bell_ready:
+		places.ring_bell()
+
+func fire_ship_anchored(_s: FireShip) -> void:
+	_show_message("The fire ship has dropped anchor off the camp!\nPut out the fires (F) and sink it: it's lit by its own fires.", 5.0)
+
+## What a flaming arrow aims at: a watchtower or wooden wall near the camp, else the radio.
+func fire_target(from: Vector3, reach: float) -> Node3D:
+	var choices: Array = []
+	for t in towers:
+		if is_instance_valid(t):
+			choices.append(t)
+	for b in barricades:
+		if is_instance_valid(b) and not b.stone:
+			choices.append(b)
+	choices = choices.filter(func(t) -> bool:
+		return Vector2(t.global_position.x - from.x, t.global_position.z - from.z).length() < reach \
+			and not blazes.any(func(f) -> bool: return is_instance_valid(f) and f.target == t))
+	var radio_free := not blazes.any(func(f) -> bool: return is_instance_valid(f) and f.target == radio)
+	if radio_free and Vector2(radio.position.x - from.x, radio.position.z - from.z).length() < reach and (choices.is_empty() or luck.randf() < 0.3):
+		return radio
+	if choices.is_empty():
+		return null
+	return choices[luck.randi() % choices.size()]
+
+func set_on_fire(target: Node3D) -> void:
+	if blazes.any(func(f) -> bool: return is_instance_valid(f) and f.target == target):
+		return
+	var f := Blaze.new()
+	f.target = target
+	f.position = target.global_position
+	_add_interactable(f)
+	blazes.append(f)
+	float_text(target.global_position + Vector3(0, 2.6, 0), "Sunog!", Color("#ff8a4a"))
+
+## A fire is out (by you, or by a villager: `who`).
+func put_out(f: Blaze, who := "") -> void:
+	blazes.erase(f)
+	Fx.chips(self, f.global_position + Vector3(0, 1.0, 0), Color("#cfd8dc"))
+	float_text(f.global_position + Vector3(0, 2.4, 0), ("%s put out the fire" % who) if who != "" else "Fire's out", Color("#cfe8ff"))
+	f.queue_free()
+
+## A watchtower that burned too long falls in.
+func burn_down(t: Node3D) -> void:
+	for f in blazes.duplicate():
+		if is_instance_valid(f) and f.target == t:
+			blazes.erase(f)
+			f.queue_free()
+	Fx.chips(self, t.global_position + Vector3(0, 1.5, 0), Color("#3a2a20"))
+	float_text(t.global_position + Vector3(0, 3.0, 0), "The tower burned down", Color("#ff8a4a"))
+	towers.erase(t)
+	t.queue_free()
+
+## A villager at the camp close to `at`, who can help (put out a fire).
+func villager_near(at: Vector3, r: float):
+	for sv in survivors:
+		if sv.state == "camp" and Vector2(sv.position.x - at.x, sv.position.z - at.z).length() < r:
+			return sv
+	return null
+
+## Night 7: the Kapitan's big ship heads for the dock. Bolts can't sink it.
+func _spawn_flagship() -> void:
+	var goal := _dock_end
+	var out := atan2(goal.y, goal.x)
+	var b := Boat.new()
+	b.hf = hf
+	b.model = "res://assets/kenney_pirate/ship-pirate-large.glb"
+	b.model_scale = 0.42
+	b.unsinkable = true
+	b.position = Vector3(goal.x + cos(out) * 36.0, Boat.WATER_Y, goal.y + sin(out) * 36.0)
+	add_child(b)
+	b.dock_end = _dock_end
+	b.aim_at(goal)
+	b.landed.connect(_on_flagship_landed)
+	boats.append(b)
+	var flag: Node3D = load("res://assets/kenney_pirate/flag-pirate.glb").instantiate()
+	flag.scale = Vector3.ONE * 0.6
+	flag.position = Vector3(0, 3.2, 0)
+	b.add_child(flag)
+	_show_message("THE KAPITAN'S SHIP!\nIt's heading for the dock, too big to sink with bolts.\nMeet him when he lands: it takes %d hits to bring him down." % Raider.CAPTAIN_HP, 6.0)
+	if places.bell_ready:
+		places.ring_bell()
+
+func _on_flagship_landed(b: Boat) -> void:
+	landed_count += 1
+	boats.erase(b)
+	var at := Vector3(_dock_end.x, WATER_LEVEL + 0.55, _dock_end.y)
+	captain = _spawn_raider(at, false, false, true)
+	for k in 2:
+		_spawn_raider(at, k == 0, k == 1)
+	_show_message("THE KAPITAN IS ASHORE!\nStop him before he reaches the radio.", 4.0)
+
+## One raider at `at` (a scout, a brute, or the Kapitan).
+func _spawn_raider(at: Vector3, is_scout := false, is_brute := false, is_captain := false) -> Raider:
+	var r := Raider.new()
+	r.scout = is_scout
+	r.brute = is_brute
+	r.captain = is_captain
+	r.paths = paths
+	r.radio = radio
+	r.barricades = barricades
+	r.survivors = survivors
+	r.position = at + Vector3(randf_range(-0.7, 0.7), 0, randf_range(-0.7, 0.7))
+	r.position.y = paths.height_at(r.position.x, r.position.z)
+	add_child(r)
+	r.died.connect(_on_raider_died)
+	if is_captain:
+		r.rallied.connect(_captain_rallies)
+	raiders.append(r)
+	return r
+
+## Half beaten, the Kapitan blows his horn: two more raiders come off his ship at the dock.
+func _captain_rallies(_r: Raider) -> void:
+	var at := Vector3(_dock_end.x, WATER_LEVEL + 0.55, _dock_end.y)
+	for k in 2:
+		_spawn_raider(at, k == 0, false)
+	_show_message("The Kapitan blows his horn: more Kordan come off his ship!", 3.0)
+	rig.shake(0.3)
+
+## The Kapitan is down: the rest lose heart and run for the sea, and no more ships come.
+func _captain_falls() -> void:
+	captain_down = true
+	_show_message("THE KAPITAN HAS FALLEN!\nThe Kordan lose heart and run for their ships.", 6.0)
+	rig.shake(0.6)
+	for r in raiders.duplicate():
+		if is_instance_valid(r) and not r.dead:
+			r.retreat()
+	raiders.assign(raiders.filter(func(r) -> bool: return is_instance_valid(r) and not r.dead))
+	for b in boats:
+		if is_instance_valid(b) and not b.sinking and not (b is FireShip):
+			b.queue_free()
+	boats.assign(boats.filter(func(b) -> bool: return is_instance_valid(b) and b is FireShip and not b.is_queued_for_deletion()))
+	_ships_sent = _ship_times.size()
+
+## The seventh dawn: the coast guard ship sails in to the dock, then the ending.
+func _rescue_arrives() -> void:
+	for f in blazes:
+		if is_instance_valid(f):
+			f.queue_free()
+	blazes.clear()
+	var ship: Node3D = load("res://assets/kenney_pirate/ship-large.glb").instantiate()
+	ship.scale = Vector3.ONE * 0.45
+	var out := Vector2(_dock_end.x, _dock_end.y).normalized()
+	var from := _dock_end + out * 40.0
+	var to := _dock_end + out * 5.0
+	ship.position = Vector3(from.x, Boat.WATER_Y - 0.3, from.y)
+	ship.rotation.y = atan2(-out.x, -out.y)
+	add_child(ship)
+	_rescue_ship = ship
+	# the coast guard's blue light
+	var beacon := OmniLight3D.new()
+	beacon.light_color = Color("#5ab0ff")
+	beacon.omni_range = 12.0
+	beacon.position = Vector3(0, 6.0, 0)
+	ship.add_child(beacon)
+	var lamp := MeshKit.lump(ship, 0.4, MeshKit.glow("#5ab0ff", 5.0), Vector3(0, 8.5, 0), 8)
+	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bt := beacon.create_tween().set_loops()
+	bt.tween_property(beacon, "light_energy", 4.0, 0.4)
+	bt.tween_property(beacon, "light_energy", 0.5, 0.4)
+	var tw := ship.create_tween()
+	tw.tween_property(ship, "position", Vector3(to.x, Boat.WATER_Y - 0.3, to.y), 10.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(_show_ending)
+	_show_message("THE SEVENTH DAWN\nA ship's horn across the water...\nThe coast guard is here!", 9.0)
+
+## The end: how it went for Isla Dulo depends on how many villagers you saved.
+func _show_ending() -> void:
+	var saved := alive_survivors().size()
+	var total := SURVIVORS.size()
+	var story := ""
+	if saved == total:
+		story = "Every villager of Isla Dulo walks up the gangplank: Mang Isko with his net, Lito with the\nkapilya's little bell, Aling Nena counting heads, Jun and Tess last of all. Nobody was left behind."
+	elif saved > 0:
+		var lost_names := ", ".join(_lost) if not _lost.is_empty() else "the ones you never found"
+		story = "%d of %d villagers walk up the gangplank. The rest stay with the island: %s.\nThey will be remembered at the kapilya." % [saved, total, lost_names]
+	else:
+		story = "You walk up the gangplank alone. The others are with the island now.\nBut the radio never went silent, and because of that, the world knows what happened here."
+	var pages_line := "\nYou found all seven pages of the talaarawan." if pages_read.size() >= PAGES.size() else "\nTalaarawan pages found: %d of %d." % [pages_read.size(), PAGES.size()]
+	var kapitan := "The Kapitan fell on the last night." if captain_down else "The Kapitan escaped back to sea."
+	_summary_label.text = "THE SEVENTH DAWN\n\n%s\n\n%s     Ships sunk: %d     Raiders stopped: %d     Radio: %d%%%s\n\nFrom the tanod's logbook:\n\"Pitong gabi. Hindi namatay ang ilaw. May natitira pa tayo.\"\n(Seven nights. The light never went out. Some of us are still here.)" % [story, kapitan, sunk_count, raiders_stopped, int(radio.hp), pages_line]
+	_summary_button.text = "New game  (Ctrl+R)"
+	_summary.visible = true
 
 # ---- admin controls (F2), for testing
 
@@ -1366,6 +1642,15 @@ func admin_next_day() -> void:
 ## are set up as they would be by then.
 func admin_go_to_day(n: int) -> void:
 	admin_clear_enemies()
+	for f in blazes:
+		if is_instance_valid(f):
+			f.queue_free()
+	blazes.clear()
+	captain = null
+	captain_down = false
+	if _rescue_ship:
+		_rescue_ship.queue_free()
+		_rescue_ship = null
 	_clear_markers()
 	_summary.visible = false
 	_msg_time = 0.0
@@ -1600,6 +1885,12 @@ func _retry_night() -> void:
 	towers.clear()
 	if day_number == ERUPTION_NIGHT:
 		volcano.reset_eruption()
+	for f in blazes:
+		if is_instance_valid(f):
+			f.queue_free()
+	blazes.clear()
+	captain = null
+	captain_down = false
 	for b in _snapshot.builds:
 		_make_structure(b[0], b[1], b[2])
 	for i in _snapshot.palisade:
@@ -1923,7 +2214,11 @@ func _find_target() -> Interactable:
 		interactables = interactables.filter(func(t) -> bool: return is_instance_valid(t))
 	for thing in interactables:
 		var d := Vector2(thing.global_position.x - tanod.position.x, thing.global_position.z - tanod.position.z).length()
-		if d > thing.reach or d >= best_d:
+		if d > thing.reach:
+			continue
+		if thing is Blaze:
+			d -= 2.0          # a fire comes first
+		if d >= best_d:
 			continue
 		if thing.prompt(self) == "":
 			continue
@@ -2365,7 +2660,11 @@ func _lapu_rises() -> void:
 	rig.shake(1.2)
 	for r in raiders.duplicate():
 		if is_instance_valid(r) and not r.dead:
-			r.hit()
+			if r.captain:
+				r.wound(Raider.CAPTAIN_HP / 2)       # even the Kapitan staggers
+			else:
+				r._hits_left = 1
+				r.hit()
 	for b in boats.duplicate():
 		if is_instance_valid(b) and not b.sinking:
 			b.hit()

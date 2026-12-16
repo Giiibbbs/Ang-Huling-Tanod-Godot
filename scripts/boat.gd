@@ -19,6 +19,10 @@ var heading := Vector2.ZERO
 ## If set, the ship lands when it reaches this spot (the end of the dock) instead of the sand.
 var dock_end := Vector2.INF
 var is_lit := false
+var model := ""            # another ship model (the fire ship, the Kapitan's flagship)
+var model_scale := MODEL_SCALE
+var hp := 1                # bolts (or cannonballs) it takes to sink
+var unsinkable := false    # the Kapitan's flagship: too big for bolts (it's never a target)
 var sinking := false
 var targeted := false      # a bolt is already flying at this ship
 var _phase := randf() * TAU
@@ -33,9 +37,9 @@ func _ready() -> void:
 		for path in MODELS:
 			_scenes.append(load(path))
 	# The ship models point their bow along +z; the boat's logic points along +x, so turn the model.
-	var ship: Node3D = _scenes[randi() % _scenes.size()].instantiate()
+	var ship: Node3D = (load(model) if model != "" else _scenes[randi() % _scenes.size()]).instantiate()
 	ship.rotation.y = PI / 2.0
-	ship.scale = Vector3.ONE * MODEL_SCALE
+	ship.scale = Vector3.ONE * model_scale
 	ship.position.y = -0.3          # sit low in the water
 	add_child(ship)
 	# a red lamp at the stern, so you can spot ships in the dark
@@ -120,6 +124,15 @@ func _process(delta: float) -> void:
 
 func hit() -> void:
 	if sinking:
+		return
+	hp -= 1
+	if hp > 0:
+		# a big ship takes more than one hit: it rocks and burns a little
+		targeted = false
+		Fx.chips(get_parent(), global_position + Vector3(0, 1.0, 0), Color("#8a5a3a"))
+		var tw := create_tween()
+		tw.tween_property(self, "rotation:z", 0.18, 0.1)
+		tw.tween_property(self, "rotation:z", 0.0, 0.4)
 		return
 	sinking = true
 	_ring.visible = false
