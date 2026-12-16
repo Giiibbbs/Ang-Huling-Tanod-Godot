@@ -19,6 +19,10 @@ var targeted := false
 var dead := false
 ## A scout: lighter, runs much faster (from Night 3). Model: KayKit Rogue without the hood.
 var scout := false
+## A brute (from Night 4): big and slow, takes two hits, and smashes walls three times as fast.
+var brute := false
+var _hits_left := 1
+
 ## The villagers at the camp: raiders who come close go for them.
 var survivors: Array = []
 const SURVIVOR_DAMAGE := 25.0       # per second
@@ -31,8 +35,10 @@ var _ring_mat := StandardMaterial3D.new()
 var _doing := ""
 
 func _ready() -> void:
-	var body: Node3D = load("res://assets/kaykit_adventurers/Rogue.glb" if scout else "res://assets/kaykit_adventurers/Rogue_Hooded.glb").instantiate()
-	body.scale = Vector3.ONE * (0.64 if scout else 0.72)
+	var file := "Barbarian" if brute else ("Rogue" if scout else "Rogue_Hooded")
+	var body: Node3D = load("res://assets/kaykit_adventurers/%s.glb" % file).instantiate()
+	body.scale = Vector3.ONE * (0.9 if brute else (0.64 if scout else 0.72))
+	_hits_left = 2 if brute else 1
 	add_child(body)
 	_anim = CharacterAnims.attach(body)
 	# a ring at the feet when lit, so you know you can shoot it
@@ -76,7 +82,7 @@ func _process(delta: float) -> void:
 			_play("general/Use_Item")
 			sv.damage(SURVIVOR_DAMAGE * delta)
 		elif _barricade_in_reach() == null:
-			var mv := dv.normalized() * Tweaks.raider_speed * (1.7 if scout else 1.0) * delta
+			var mv := dv.normalized() * Tweaks.raider_speed * _speed_mul() * delta
 			position.x += mv.x
 			position.z += mv.y
 			position.y = paths.height_at(position.x, position.z)
@@ -84,20 +90,20 @@ func _process(delta: float) -> void:
 		else:
 			var w := _barricade_in_reach()
 			_play("general/Use_Item")
-			w.damage(BARRICADE_DAMAGE * delta)
+			w.damage(BARRICADE_DAMAGE * (3.0 if brute else 1.0) * delta)
 		return
 	var to_radio := Vector2(radio.global_position.x - position.x, radio.global_position.z - position.z)
 	if to_radio.length() < ATTACK_RANGE:
 		_face(to_radio)
 		_play("general/Use_Item")
-		radio.damage(Tweaks.radio_damage * delta)
+		radio.damage(Tweaks.radio_damage * (1.5 if brute else 1.0) * delta)
 		return
 	# a barricade right in front? hack at it
 	var wall := _barricade_in_reach()
 	if wall != null:
 		_face(Vector2(wall.position.x - position.x, wall.position.z - position.z))
 		_play("general/Use_Item")
-		wall.damage(BARRICADE_DAMAGE * delta)
+		wall.damage(BARRICADE_DAMAGE * (3.0 if brute else 1.0) * delta)
 		return
 	_repath -= delta
 	if _repath <= 0.0:
@@ -115,7 +121,7 @@ func _process(delta: float) -> void:
 	if _step >= _route.size() and paths.height_at(position.x + d.normalized().x * 0.3, position.z + d.normalized().y * 0.3) - position.y > 0.6:
 		_play("general/Idle_A")      # something steep in the way: wait for the next path
 		return
-	var move := d.normalized() * Tweaks.raider_speed * (1.7 if scout else 1.0) * delta
+	var move := d.normalized() * Tweaks.raider_speed * _speed_mul() * delta
 	position.x += move.x
 	position.z += move.y
 	position.y = paths.height_at(position.x, position.z)
@@ -136,6 +142,9 @@ func _face(d: Vector2) -> void:
 	if d.length() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.y), 0.2)
 
+func _speed_mul() -> float:
+	return 1.7 if scout else (0.8 if brute else 1.0)
+
 func _survivor_near(r: float):
 	for s in survivors:
 		if is_instance_valid(s) and (s.state == "camp" or s.state == "following") and Vector2(s.position.x - position.x, s.position.z - position.z).length() < r:
@@ -151,6 +160,16 @@ func _barricade_in_reach() -> Node3D:
 ## Hit by a bolt: falls, then fades away.
 func hit() -> void:
 	if dead:
+		return
+	_hits_left -= 1
+	if _hits_left > 0:
+		# a brute shrugs off the first hit
+		targeted = false
+		_anim.play("general/Hit_A", 0.05)
+		_doing = "hit"
+		var tw := create_tween()
+		tw.tween_property(self, "scale", Vector3.ONE * 1.12, 0.08)
+		tw.tween_property(self, "scale", Vector3.ONE, 0.15)
 		return
 	dead = true
 	_ring_mat.albedo_color.a = 0.0

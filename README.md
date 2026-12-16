@@ -45,6 +45,13 @@ Survive until dawn, seven times. Lose a night and **R** lets you try it again fr
 
 ## Status
 
+**v1.9: Night 4, the brute.** From Night 4 the last raider off most ships is a **brute** (the big Barbarian):
+- He shrugs off the first bolt (he staggers) and falls to the second.
+- He walks slower but smashes walls, Bakod and palisade sections **three times faster**, and hits the radio harder.
+- **Patibong (key 5)**: a punji spike pit hidden under leaves, 2 wood, from Day 4. The first raider who steps on it
+  dies (brutes too). A sprung trap shows bare spikes: tap F to reset it (1 wood).
+- **Workbench upgrade 2**: longer crossbow range (18 → 26), 3 wood + 2 iron, from Day 4 (after the reload upgrade).
+
 **v1.8: survivors.** From Day 2, one villager a day is hiding somewhere on the island (a gold ? on the map):
 Mang Isko (mangroves), Lito the sacristan (kapilya), Aling Nena (barangay ruins), Jun the carpenter (fort) and
 Tess (the shipwreck). Talk to them (F) and they follow you home. Build them a hut inside the palisade (5 wood),
@@ -163,6 +170,7 @@ try to land on the beaches.
 | Enter | Continue at dawn |
 | M | Map of the island |
 | 4 | Build a Pader (stone wall), after Night 1 |
+| 5 | Build a Patibong (spike trap), from Day 4 |
 | F1 | Tweak panel (balance the game while playing) |
 | G | Graphics: Low / Medium / High (saved; Low is for slower PCs) |
 

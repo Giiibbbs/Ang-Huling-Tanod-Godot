@@ -35,6 +35,7 @@ static func pickaxe() -> Node3D:
 	return p
 
 const UPGRADE_COST := {"iron": 2, "scrap": 2}
+const RANGE_COST := {"iron": 2, "wood": 3}
 
 func prompt(game) -> String:
 	if not game.has_tool("axe"):
@@ -43,6 +44,8 @@ func prompt(game) -> String:
 		return "Take the piko (pickaxe)"
 	if game.crossbow_level == 0:
 		return "Upgrade the crossbow: faster reload (%s)" % game.cost_text(UPGRADE_COST)
+	if game.crossbow_level == 1:
+		return "Upgrade the crossbow: longer range (%s)" % game.cost_text(RANGE_COST)
 	return ""
 
 func blocked(game) -> String:
@@ -51,6 +54,11 @@ func blocked(game) -> String:
 			return "The workbench upgrade opens after the first night"
 		if not game.can_afford(UPGRADE_COST):
 			return "Needs %s in the stockpile" % game.cost_text(UPGRADE_COST)
+	if game.has_tool("axe") and game.has_tool("pickaxe") and game.crossbow_level == 1:
+		if game.day_number < 4:
+			return "The range upgrade opens after the third night"
+		if not game.can_afford(RANGE_COST):
+			return "Needs %s in the stockpile" % game.cost_text(RANGE_COST)
 	return ""
 
 func work_time(game) -> float:
@@ -61,9 +69,13 @@ func motion() -> String:
 
 func finish(game) -> void:
 	if game.has_tool("axe") and game.has_tool("pickaxe"):
-		if game.spend(UPGRADE_COST):
+		if game.crossbow_level == 0 and game.spend(UPGRADE_COST):
 			game.crossbow_level = 1
 			game.float_text(global_position + Vector3(0, 2.2, 0), "Crossbow upgraded: reloads much faster", Color("#fff1b0"))
+		elif game.crossbow_level == 1 and game.spend(RANGE_COST):
+			game.crossbow_level = 2
+			game.set_shoot_range(26.0)
+			game.float_text(global_position + Vector3(0, 2.2, 0), "Crossbow upgraded: reaches much farther", Color("#fff1b0"))
 		return
 	var tool := "axe" if not game.has_tool("axe") else "pickaxe"
 	game.give_tool(tool)

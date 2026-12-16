@@ -16,7 +16,8 @@ const WATER_LEVEL := 0.12
 const BEACHES := [Vector2(23, 21), Vector2(-20, 24), Vector2(-37, -2.4), Vector2(43, -2.6)]   # the four beaches where boats try to land
 const BEACH_NAMES := ["south beach", "wreck beach (south-west)", "west beach", "east beach, at the dock"]
 const DOCK_BEACH := 3
-const SHOOT_RANGE := 18.0
+const SHOOT_RANGE := 18.0                 # the crossbow reaches this far (26 after the range upgrade)
+var shoot_range := SHOOT_RANGE
 # (crossbow reload: Tweaks.crossbow_reload)
 
 # ---- the night-1 rules
@@ -107,6 +108,7 @@ var stock := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "sand": 0, "fish": 0
 var carry := {"wood": 0, "stone": 0, "scrap": 0, "iron": 0, "sand": 0, "fish": 0, "coconut": 0, "kamote": 0, "gabi": 0, "rice": 0}
 var farm: Farm
 var _ore_pos := Vector3.ZERO
+var traps: Array = []                # SpikeTrap
 var _palisade_slots: Array = []      # PalisadeSlot, in a ring around the camp
 var survivors: Array = []            # Survivor
 var hut_slots: Array = []            # HutSlot, inside the palisade
@@ -219,7 +221,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"turn_left": [KEY_Q], "turn_right": [KEY_E], "toggle_quality": [KEY_G], "tweaks": [KEY_F1],
-		"collect": [KEY_F], "build_1": [KEY_1], "build_2": [KEY_2], "build_3": [KEY_3], "build_4": [KEY_4], "map": [KEY_M],
+		"collect": [KEY_F], "build_1": [KEY_1], "build_2": [KEY_2], "build_3": [KEY_3], "build_4": [KEY_4], "build_5": [KEY_5], "map": [KEY_M],
 		"start_night": [KEY_N], "restart": [KEY_R], "cancel": [KEY_ESCAPE],
 	}
 	for action in keys:
@@ -574,7 +576,7 @@ func _build_tanod_and_camera() -> void:
 			img.set_pixel(x, y, Color(1, 0.95, 0.8, a))
 	_range_decal = Decal.new()
 	_range_decal.texture_albedo = ImageTexture.create_from_image(img)
-	_range_decal.size = Vector3(SHOOT_RANGE * 2.0, 12.0, SHOOT_RANGE * 2.0)
+	_range_decal.size = Vector3(shoot_range * 2.0, 12.0, shoot_range * 2.0)
 	_range_decal.cull_mask = 1
 	add_child(_range_decal)
 
@@ -840,6 +842,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_select_build("barricade")
 	elif event.is_action_pressed("build_4"):
 		_select_build("wall")
+	elif event.is_action_pressed("build_5"):
+		_select_build("spikes")
 	elif event.is_action_pressed("map"):
 		_map.toggle()
 	elif event.is_action_pressed("build_3"):
@@ -961,7 +965,7 @@ func _shoot(at) -> void:
 			continue
 		var d := Vector2(e.position.x - at.x, e.position.z - at.z).length()
 		var reach := Vector2(e.position.x - tanod.position.x, e.position.z - tanod.position.z).length()
-		if d < best_d and reach < SHOOT_RANGE:
+		if d < best_d and reach < shoot_range:
 			best = e
 			best_d = d
 	if best:
@@ -1023,6 +1027,7 @@ func _on_boat_landed(b: Boat) -> void:
 	for k in Tweaks.raiders_per_ship:
 		var r := Raider.new()
 		r.scout = day_number >= 3 and k == 0      # from Night 3, one in each landing party is a fast scout
+		r.brute = day_number >= 4 and k == Tweaks.raiders_per_ship - 1 and k > 0   # from Night 4, one is a brute
 		r.paths = paths
 		r.radio = radio
 		r.barricades = barricades
@@ -1277,6 +1282,11 @@ func _continue() -> void:
 		return
 	_start_day(day_number + 1)
 
+## The crossbow's reach (the range upgrade at the workbench makes it longer); the ring on the ground follows.
+func set_shoot_range(r: float) -> void:
+	shoot_range = r
+	_range_decal.size = Vector3(r * 2.0, 12.0, r * 2.0)
+
 func _lose() -> void:
 	phase = Phase.LOST
 	_show_message("THE RADIO WENT SILENT ON NIGHT %d\nThe world no longer hears Isla Dulo.\n\nR: try night %d again (from dusk)     Ctrl+R: new game" % [day_number, day_number], 9999.0)
@@ -1285,13 +1295,13 @@ func _lose() -> void:
 func _take_snapshot() -> void:
 	var builds := []
 	var palisade := []
-	for list in [torches, barricades, towers]:
+	for list in [torches, barricades, towers, traps]:
 		for t in list:
 			if is_instance_valid(t) and t is Barricade and (t as Barricade).palisade_slot >= 0:
 				palisade.append((t as Barricade).palisade_slot)
 				continue
 			if is_instance_valid(t):
-				var kind := "torch" if t is TorchPost else ("tower" if t is Watchtower else ("wall" if (t as Barricade).stone else "barricade"))
+				var kind := "torch" if t is TorchPost else ("tower" if t is Watchtower else ("spikes" if t is SpikeTrap else ("wall" if (t as Barricade).stone else "barricade")))
 				builds.append([kind, t.position, t.rotation.y])
 	_snapshot = {"stock": stock.duplicate(), "carry": carry.duplicate(), "radio": radio.hp, "builds": builds,
 		"tanod": tanod.position, "sunk": sunk_count, "stopped": raiders_stopped, "landed": landed_count,
@@ -1322,6 +1332,10 @@ func _retry_night() -> void:
 	for t in towers:
 		if is_instance_valid(t):
 			t.queue_free()
+	for t in traps:
+		if is_instance_valid(t):
+			t.queue_free()
+	traps.clear()
 	torches.clear()
 	barricades.clear()
 	towers.clear()
@@ -1451,7 +1465,7 @@ func _update_hud() -> void:
 	else:
 		var parts := []
 		var n := 1
-		for kind in ["torch", "barricade", "tower", "wall"]:
+		for kind in ["torch", "barricade", "tower", "wall", "spikes"]:
 			var k: Dictionary = Structures.KINDS[kind]
 			if day_number >= k.get("from_day", 1):
 				parts.append("[%d] %s  (%s)" % [n, k.name, cost_text(k.cost)])
@@ -2356,7 +2370,7 @@ func _build_problem(at: Vector3) -> String:
 		var near: float = k.radius + (0.6 if o is ResourceNode else 1.0)
 		if Vector2(at.x - o.position.x, at.z - o.position.z).length() < near:
 			return "A tree is in the way: chop it first" if o is ResourceNode and (o as ResourceNode).kind == "tree" else "Something is in the way"
-	for o in [stockpile] + torches + barricades + towers:
+	for o in [stockpile] + torches + barricades + towers + traps:
 		if is_instance_valid(o) and Vector2(at.x - o.position.x, at.z - o.position.z).length() < k.radius + 1.0:
 			return "Too close to something you built"
 	return ""
@@ -2397,3 +2411,7 @@ func _make_structure(kind: String, at: Vector3, turn: float) -> void:
 		"tower":
 			(thing as Watchtower).game = self
 			towers.append(thing)
+		"spikes":
+			(thing as SpikeTrap).game = self
+			traps.append(thing)
+			interactables.append(thing)

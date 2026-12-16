@@ -108,7 +108,7 @@ A tweak panel lets us tune it by playing.
 5. **v1.7 (done):** farming: kamote/gabi garden by the camp, rice paddies in the lowlands, coconuts from the palms,
    baklad fish traps on the beaches, and a forge at the volcano cave (iron into better arrowheads and tools).
 6. **v1.8 (done):** survivors (found in the ruins, chapel and mangroves), survivor huts and jobs.
-7. **v1.9:** Night 4 (brute, spike trap, range upgrade).
+7. **v1.9 (done):** Night 4 (brute, spike trap, range upgrade).
 8. **v1.10:** Night 5, the eruption.
 9. **v1.11:** Nights 6–7 (fire-arrow ship, captain boss, rescue ending).
 10. **Then:** menus, saving, sound, better graphics.
